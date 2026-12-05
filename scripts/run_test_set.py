@@ -4,7 +4,7 @@ Sahibi: B
 
 Kullanım (repo kökünden):
     python scripts/run_test_set.py <klasör> [--api http://localhost:8000] [--person AD] [--yes]
-    python scripts/run_test_set.py --dry-run          # data/dev/p01–p04 ile kayıt provası
+    python scripts/run_test_set.py --dry-run          # data/dev/pNN (p01, p02, …) ile kayıt provası
 
 Klasör düzeni (ikisi de olur):
     <klasör>/<kişi>/<herhangi ad>.jpg        → her alt klasör bir kişi
@@ -42,7 +42,7 @@ OPTIONAL = ("right90", "left90", "video")
 VIEWS = REQUIRED + OPTIONAL
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".heic", ".heif"}
 VIDEO_EXTS = {".mp4", ".mov"}
-STEP_NAMES = ("check", "landmarks", "fit", "nose", "texture", "export")
+STEP_NAMES = ("check", "landmarks", "video", "fit", "nose", "texture", "export")  # contracts/api.md
 VIEW_TR = {"front": "Ön", "right45": "Sağ 45°", "left45": "Sol 45°", "right90": "Sağ 90°", "left90": "Sol 90°", "video": "Video"}
 
 FRONT_WORDS = {"on", "onden", "front", "frontal", "duz", "karsi"}
@@ -303,7 +303,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--api", "--url", dest="api", default="http://localhost:8000", help="backend taban URL'si")
     ap.add_argument("--out", type=Path, default=ROOT / "outputs" / "testrun", help="çıktı klasörü")
     ap.add_argument("--person", help="yalnızca bu kişiyi çalıştır")
-    ap.add_argument("--dry-run", action="store_true", help="data/dev/p01–p04 ile kayıt provası")
+    ap.add_argument("--dry-run", action="store_true", help="data/dev/pNN klasörleriyle (p01, p02, …) kayıt provası")
     ap.add_argument("--yes", "-y", action="store_true", help="belirsiz eşlemede sormadan devam et")
     args = ap.parse_args(argv)
 
@@ -313,12 +313,12 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     people = discover_people(folder)
     if args.dry_run:
-        rehearsal = {k: v for k, v in people.items() if re.fullmatch(r"p0?[1-4]", k.lower())}
+        rehearsal = {k: v for k, v in people.items() if re.fullmatch(r"p\d+", k.lower())}
         people = rehearsal or people
     if args.person:
         people = {k: v for k, v in people.items() if k == args.person}
     if not people:
-        hint = " — prova için önce data/dev/p01 … p04 klasörlerine fotoğrafları koyun" if args.dry_run else ""
+        hint = " — prova için önce data/dev/p01, p02, … klasörlerine fotoğrafları koyun" if args.dry_run else ""
         print(f"Kişi bulunamadı: {folder}" + (f" (--person {args.person})" if args.person else "") + hint, file=sys.stderr)
         return 1
 

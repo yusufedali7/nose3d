@@ -15,9 +15,12 @@ Fotoğraftan 3D burun simülasyonu — Marmara Bölgesi Yapay Zekâ Hackathonu (
 
 Desktop'ta (RTX), repo kökünden; backend kendi terminalinde açık olmalı (`http://localhost:8000`):
 
+> Python yolu: desktop'ta `C:\nose3d\venv\Scripts\python`, laptoplarda `backend/.venv/Scripts/python`. Aşağıdaki komutlarda kendi makinenizdekini kullanın.
+
 ```bash
-# 0) Prova (kayıt denemesi): data/dev/p01 … p04, her kişi için başlangıç/bitiş saati yazılır
-backend/.venv/Scripts/python scripts/run_test_set.py --dry-run
+# 0) Prova (kayıt denemesi): data/dev/p01 … p05, her kişi için başlangıç/bitiş saati yazılır
+C:\nose3d\venv\Scripts\python scripts/run_test_set.py --dry-run      # desktop
+backend/.venv/Scripts/python scripts/run_test_set.py --dry-run       # laptop
 
 # 1) Gizli set geldiğinde: önce KİŞİ 1 (zorunlu, 10 dk sınırı), sonra 2 ve 3 — tek komut sırayla çalıştırır
 backend/.venv/Scripts/python scripts/run_test_set.py <gizli_set_klasörü>
