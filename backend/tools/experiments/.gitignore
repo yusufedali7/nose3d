@@ -1,0 +1,6 @@
+# Yalnızca betikler: çıktı, veri, görüntü commit edilmez
+*
+!*/
+!*.py
+!README.md
+!.gitignore

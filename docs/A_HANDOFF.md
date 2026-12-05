@@ -57,10 +57,10 @@ Bizim kişiler, ava256 ile (legacy'ye göre): her görünümde px hatası 0.1–
 
 ## Açık işler
 
-1. Kumpas kontrolü: D'nin p01–p04 ölçümleri (kanat genişliği, burun uzunluğu, mm) bekleniyor; şablon `docs/calipers_template.csv`. Ölçümler gelince `scratchpad/ab/ab_preset.py` çıktısıyla karşılaştır.
+1. Kumpas kontrolü: D'nin p01–p04 ölçümleri (kanat genişliği, burun uzunluğu, mm) bekleniyor; şablon `docs/calipers_template.csv`. Ölçümler gelince `backend/tools/experiments/ab/ab_preset.py` çıktısıyla karşılaştır.
 2. Uç çıkıklığı: hiçbir ayar geri kazanmıyor. Yan/±45 fotoğraftan bir profil siluet terimi düşünülebilir. Kapı: Ava256'da burun ortalaması iyileşmeli, > 0.3 mm kötüleşen ≤ 3/16 olmalı, p01–p04 renderları doğal görünmeli.
 3. PR #10 incelemesi: bu oturumda yapılmadı; içeriğini GitHub'da kontrol et.
-4. p05 fotoğraf adları standart değil (`1.jpeg`, `2.jpeg`, WhatsApp…). `run_test_set.py` ve `robustness.py` bu yüzden p05'te "eksik fotoğraf" diyor. Eşleme (MediaPipe yaw'ına göre): front = WhatsApp, right45 = 3, left45 = 1, left90 = 2, right90 = 4 (yüz bulunamıyor). Video dosyası `video.mp4.mp4`.
+4. p05 fotoğrafları standart adlara elle çevrilmeli (`data/` izin kuralı aracın yeniden adlandırmasına izin vermiyor). Eşleme (MediaPipe yaw'ına göre): WhatsApp… → `front.jpg`, `3.jpeg` → `right45.jpg`, `1.jpeg` → `left45.jpg`, `2.jpeg` → `left90.jpg`, `4.jpeg` → `right90.jpg` (yüz bulunamıyor). Video `video.mp4.mp4`; deney betikleri iki adı da kabul eder. `experiments/video` betikleri standart adları bekler.
 5. `contracts/api.md` güncellendi: `video` alanının davranışı ve `steps_ms["video"]`. Frontend (C) bilgilendirilmeli.
 
 ## Nasıl çalıştırılır
@@ -83,21 +83,20 @@ NOSE3D_FIT_PRESET=legacy NOSE3D_ALAR_FLARE_MM=2 ../venv/Scripts/python tools/ben
 
 Organizatörlerin seti gelince yol `data/devset/` olacak.
 
-## Scratchpad ve debug dosyaları (yerel, commit edilmez; yeniden başlatmada silinebilir)
+## Deney betikleri ve debug dosyaları
 
-Scratchpad kökü: `C:\Users\merba\AppData\Local\Temp\claude\s\653039628102\scratchpad\`
+Betikler `backend/tools/experiments/` altında. Her betiğin işi ve sonucu klasörün `README.md` dosyasında.
 
-| Konum | İçerik |
+| Klasör | İçerik |
 |---|---|
-| `tune\tune.py`, `tune\cv.py`, `tune\results.json` | Hiperparametre ızgarası, 5 katlı CV, ızgara sonuçları |
-| `tune\final_tables.py`, `tune\report_legacy.json`, `tune\report_new.json`, `tune\bench_*.txt` | Shrinkage tablosu ve denek başına karşılaştırma |
-| `tune\renders.py` | p01–p04 burun renderları (legacy vs ava256) |
-| `ab\ab_preset.py` | p01–p04 A/B: px hatası, mm ölçüler, render sayfaları |
-| `video\ab_video.py`, `video\sweep.py`, `video\budget.py`, `video\synth1080.mp4` | Video değerlendirmesi, fit ağırlığı taraması, 1080p süre testi |
-| `nose_tri\`, `width_renders.py` | Bırakılan üçgenleme ve kanat genişliği denemeleri |
+| `tuning/` | Hiperparametre ızgarası (`tune.py`; sonuçlar `debug/experiments/tune_results.json`), 5 katlı CV (`cv.py`), shrinkage ve denek tabloları (`final_tables.py`), p01–p04 burun renderları |
+| `ab/ab_preset.py` | p01–p04 legacy vs ava256: px hatası, mm ölçüler, render sayfaları |
+| `video/` | p05 fotoğraf vs fotoğraf+video (`ab_video.py`), fit ağırlığı taraması (`sweep.py`), 1080p süre testi (`budget.py`) |
+| `nose_tri/`, `profile90/`, `edges45/`, `width/` | Başarısız burun yöntemleri ve kanat genişliği denemeleri |
 
 Debug çıktıları (`debug/`, gitignore'da; yüz içerir):
 - `benchmark_nose/`
+- `experiments/`
 - `fit_tune/`
 - `ab_preset/`
 - `video/`
