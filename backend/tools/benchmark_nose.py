@@ -6,6 +6,7 @@ ikisi de 5023 vertex aynı topoloji → vertex'ler doğrudan karşılaştırıl�
 
 Kullanım (backend/ içinden):
     python tools/benchmark_nose.py prepare --n 6          # tar'ı indir → 3 görüntü çıkar → tar'ı sil
+    python tools/benchmark_nose.py prepare --n 10 --split train   # ek denekler (hazır olanlar atlanır)
     python tools/benchmark_nose.py run                     # baseline
     python tools/benchmark_nose.py run --variants baseline placement tri --tri-module <yol>/nose_tri.py
 
@@ -79,7 +80,7 @@ def cam_yaw_pitch(R_head: np.ndarray, eye: np.ndarray, cam: dict) -> tuple[float
 
 
 # ----------------------------------------------------------------------------- prepare
-def prepare(n: int, subjects: list[str] | None) -> None:
+def prepare(n: int, subjects: list[str] | None, split: str = "validation") -> None:
     import pyarrow.parquet as pq
     from huggingface_hub import HfApi, hf_hub_download
 
@@ -88,14 +89,15 @@ def prepare(n: int, subjects: list[str] | None) -> None:
     ROOT.mkdir(parents=True, exist_ok=True)
     sizes = {s.rfilename: s.size for s in HfApi().dataset_info(REPO, files_metadata=True).siblings}
     dl = lambda f: hf_hub_download(REPO, f, repo_type="dataset", local_dir=ROOT)  # noqa: E731
-    meta = ["metadata/images_validation.parquet", "metadata/frames_validation.parquet", "metadata/cameras.json"]
+    meta = [f"metadata/images_{split}.parquet", "metadata/cameras.json"]
     for f in meta:
         dl(f)
     obs = pq.read_table(ROOT / meta[0]).to_pylist()
-    cams = json.loads((ROOT / meta[2]).read_text())
+    cams = json.loads((ROOT / meta[1]).read_text())
     allsub = sorted({o["subject_id"] for o in obs})
-    if not subjects:  # en küçük tar'lar (indirme boyutu)
-        subjects = sorted(allsub, key=lambda s: sizes[f"Images/{s}.tar"])[:n]
+    if not subjects:  # en küçük tar'lar (indirme boyutu); zaten hazırlananlar atlanır
+        done = {p.name for p in ROOT.iterdir() if (p / "gt.json").exists()}
+        subjects = sorted((s for s in allsub if s not in done), key=lambda s: sizes[f"Images/{s}.tar"])[:n]
     flame = load_flame(BACKEND / "assets", warmup=False)
     F = np.asarray(flame.faces)
     downloaded = sum(sizes[f] for f in meta)
@@ -137,7 +139,7 @@ def prepare(n: int, subjects: list[str] | None) -> None:
                 (out / f"{v}.jpg").write_bytes(data)
                 kept += len(data)
         Path(tar_path).unlink()  # yalnızca 3 görüntü kalır
-        gt = {"subject": s, "frame_id": fid, "registration_row": int(row), "neutral_score": float(score[row]),
+        gt = {"subject": s, "split": split, "frame_id": fid, "registration_row": int(row), "neutral_score": float(score[row]),
               "cameras": {v: {"camera_id": c, "yaw_deg": angles[c][0], "pitch_deg": angles[c][1], **cams[s][c]}
                           for v, c in pick.items()},
               "vertices_world_mm": G.tolist(), "max_edge_mm": float(edges.max()), "median_edge_mm": float(np.median(edges))}
@@ -322,13 +324,14 @@ def main() -> int:
     pp = sub.add_parser("prepare")
     pp.add_argument("--n", type=int, default=6)
     pp.add_argument("--subjects", nargs="*")
+    pp.add_argument("--split", choices=["validation", "train"], default="validation")
     pr = sub.add_parser("run")
     pr.add_argument("--variants", nargs="+", default=["baseline"])
     pr.add_argument("--tri-module", type=Path)
     pr.add_argument("--only", nargs="*")
     a = ap.parse_args()
     if a.cmd == "prepare":
-        prepare(a.n, a.subjects)
+        prepare(a.n, a.subjects, a.split)
         return 0
     return run(a.variants, a.tri_module, a.only)
 
