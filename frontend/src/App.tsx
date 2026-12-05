@@ -83,6 +83,21 @@ function formatToolValue(tool: NoseTool, value: number): string {
   return tool.unit === 'deg' ? `${sign}${body}°` : `${sign}${body} ${displayToolUnit(tool.unit)}`
 }
 
+/** İnce çizgi ikonlar (tek renk, currentColor). */
+function Icon({ name }: { name: 'undo' | 'reset' | 'download' | 'plus' }) {
+  const paths = {
+    undo: 'M9 7 L5 11 L9 15 M5 11 H14 A5 5 0 0 1 14 21 H11',
+    reset: 'M4 12 A8 8 0 1 0 7 5.8 M4 4 V9 H9',
+    download: 'M12 4 V15 M7 10 L12 15 L17 10 M5 19 H19',
+    plus: 'M12 5 V19 M5 12 H19',
+  }
+  return (
+    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d={paths[name]} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 function App() {
   const [model, setModel] = useState<ReconstructResult | null>(null)
   const [regions, setRegions] = useState<NoseRegions | null>(null)
@@ -292,10 +307,10 @@ function App() {
                 </ul>
               </details>
             </div>
-            <button type="button" className="header-action" onClick={exportJson}>JSON</button>
-            <button type="button" className="header-action" onClick={() => void exportGlb()}>GLB</button>
-            <button type="button" className="header-action header-action-accent" onClick={exportPdf}>Pafta PDF</button>
-            <button type="button" className="new-model-button" onClick={startNewModel}>Yeni model</button>
+            <button type="button" className="new-model-button" onClick={startNewModel}>
+              <Icon name="plus" />
+              Yeni model
+            </button>
           </div>
         )}
       </header>
@@ -367,25 +382,40 @@ function App() {
                       <b>Şekil {NOSE_VIEWS.findIndex((preset) => preset.id === view) + 1}</b> — {FIGURE_TITLES[view]}
                     </p>
                   )}
+                  {changedTools.length > 0 && (
+                    <div className="change-chips" aria-label="Yapılan değişiklikler">
+                      {changedTools.map((tool) => (
+                        <span key={tool.id}>{tool.label_tr} <span className="num">{formatToolValue(tool, toolValues[tool.id])}</span></span>
+                      ))}
+                    </div>
+                  )}
                   {MOCK_MODE && <span className="mock-preview-note">Mock mod · örnek şekil kullanılıyor</span>}
                 </div>
 
-                <div className="workspace-bottom">
-                  <div className="change-summary">
-                    <span className="eyebrow">YAPILAN DEĞİŞİKLİKLER</span>
-                    {changedTools.length === 0 ? (
-                      <p>Henüz değişiklik yapılmadı.</p>
-                    ) : (
-                      <div className="change-chips">
-                        {changedTools.map((tool) => (
-                          <span key={tool.id}>{tool.label_tr} · <span className="num">{formatToolValue(tool, toolValues[tool.id])}</span></span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  <div className="edit-actions">
-                    <button type="button" className="quiet-button" disabled={undoStack.length === 0} onClick={undoChange}>Geri al</button>
-                    <button type="button" className="quiet-button" disabled={changedTools.length === 0} onClick={resetTools}>Sıfırla</button>
+                {/* Yüzen eylem doku: modelin hemen altında, ortada; telefonda ekranın altına yapışır */}
+                <div className="action-dock-row">
+                  <div className="action-dock" role="toolbar" aria-label="Düzenleme ve dışa aktarma">
+                    <button type="button" className="dock-button" disabled={undoStack.length === 0} onClick={undoChange} aria-label="Geri al" title="Geri al">
+                      <Icon name="undo" />
+                      <span className="dock-label-optional">Geri al</span>
+                    </button>
+                    <button type="button" className="dock-button" disabled={changedTools.length === 0} onClick={resetTools} aria-label="Sıfırla" title="Sıfırla">
+                      <Icon name="reset" />
+                      <span className="dock-label-optional">Sıfırla</span>
+                    </button>
+                    <span className="dock-divider" aria-hidden="true" />
+                    <button type="button" className="dock-button" onClick={exportJson} title="Değişiklik JSON’unu indir">
+                      <Icon name="download" />
+                      <span>JSON</span>
+                    </button>
+                    <button type="button" className="dock-button" onClick={() => void exportGlb()} title="Düzenlenmiş GLB modelini indir">
+                      <Icon name="download" />
+                      <span>GLB</span>
+                    </button>
+                    <button type="button" className="dock-button dock-button-primary" onClick={exportPdf}>
+                      <span>Pafta PDF</span>
+                      <span className="dock-arrow" aria-hidden="true">→</span>
+                    </button>
                   </div>
                 </div>
 

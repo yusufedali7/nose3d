@@ -1,4 +1,21 @@
-/* ---------- Başlık: marka · mod sekmeleri · durum ve dışa aktarma ---------- */
+/* ---------- Başlık: marka (sol) · mod sekmeleri (orta) · durum (sağ) ---------- */
+.app-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+
+.app-header > .brand {
+  justify-self: start;
+}
+
+.app-header > .workspace-tabs {
+  justify-self: center;
+}
+
+.app-header > .header-actions {
+  justify-self: end;
+  grid-column: 3;
+}
 .brand {
   display: flex;
   min-width: 0;
@@ -66,10 +83,9 @@
 .header-actions {
   display: flex;
   min-width: 0;
-  flex: 1;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 10px;
 }
 
 .workspace-summary {
@@ -121,6 +137,12 @@
 }
 
 /* Düğmeler */
+.new-model-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .header-action,
 .new-model-button,
 .quiet-button {
@@ -442,65 +464,116 @@
   background: linear-gradient(90deg, #efebe2, #c2361f);
 }
 
-/* ---------- Alt şerit: yapılan değişiklikler ---------- */
-.workspace-bottom {
+/* ---------- Yüzen eylem doku ---------- */
+.action-dock-row {
+  z-index: 6;
   display: flex;
-  min-height: 48px;
+  justify-content: center;
+  padding: 12px 10px 14px;
+}
+
+.action-dock {
+  display: inline-flex;
+  max-width: 100%;
   align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 6px 10px 6px 14px;
-  border-top: 1px solid var(--rule);
-}
-
-.change-summary {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 12px;
-}
-
-.change-summary .eyebrow {
-  flex: 0 0 auto;
-}
-
-.change-summary p {
-  margin: 0;
-  color: var(--pencil);
-  font-size: 12px;
-}
-
-.change-chips {
-  display: flex;
-  min-width: 0;
-  flex-wrap: nowrap;
-  gap: 6px;
+  gap: 2px;
+  padding: 6px;
   overflow-x: auto;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px var(--rule-soft), 0 2px 4px rgb(60 45 30 / 6%), 0 14px 34px rgb(60 45 30 / 12%);
 }
 
-.change-chips > span {
+.dock-button {
+  display: inline-flex;
+  min-height: 42px;
   flex: 0 0 auto;
-  padding: 4px 12px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
   border: 0;
   border-radius: 999px;
   color: var(--ink);
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.dock-button:not(:disabled):hover {
   background: var(--paper-deep);
-  font-size: 11.5px;
+}
+
+.dock-button:disabled {
+  color: var(--pencil);
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.dock-button-primary {
+  margin-left: 4px;
+  padding: 0 22px;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.dock-button-primary:not(:disabled):hover {
+  background: var(--accent-strong);
+}
+
+.dock-divider {
+  width: 1px;
+  height: 24px;
+  flex: 0 0 auto;
+  margin: 0 6px;
+  background: var(--rule-strong);
+}
+
+.icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+}
+
+/* Yapılan değişiklikler: model alanının sağ üstünde küçük haplar */
+.change-chips {
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  max-width: 55%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.compare-wipe ~ .change-chips {
+  top: 54px;
+}
+
+/* Yan yana: farklar zaten ölçü tablolarında; etiketler Şekil 4b'nin üstüne binmesin */
+.compare-side-by-side ~ .change-chips {
+  display: none;
+}
+
+.change-chips > span {
+  padding: 5px 12px;
+  border-radius: 999px;
+  color: var(--pencil);
+  background: var(--overlay);
+  box-shadow: var(--shadow-sm);
+  font-size: 12px;
   white-space: nowrap;
 }
 
 .change-chips .num {
+  margin-left: 4px;
   color: var(--accent);
-}
-
-.edit-actions {
-  display: flex;
-  flex-shrink: 0;
-  gap: 6px;
-}
-
-.edit-actions .quiet-button {
-  min-height: 32px;
+  font-weight: 600;
 }
 
 .workspace-notices {
@@ -552,19 +625,36 @@
 /* Tablet ve telefon: başlık iki satır, model üstte, araçlar altta; sayfa kayar */
 @media (max-width: 820px) {
   .app-header {
-    flex-wrap: wrap;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px 12px;
     padding: 8px 12px;
   }
 
-  .workspace-tabs {
-    order: 3;
-    width: 100%;
+  .app-header > .header-actions {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .app-header > .workspace-tabs {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: stretch;
+  }
+
+  /* Telefonda dok ekranın altına yapışır */
+  .action-dock-row {
+    position: sticky;
+    bottom: 10px;
+    padding: 10px 6px;
   }
 
   .workspace-tabs button {
     flex: 1;
     min-height: 40px;
+  }
+
+  .change-chips {
+    max-width: 70%;
   }
 
   .header-actions {
@@ -610,21 +700,34 @@
 }
 
 @media (max-width: 560px) {
+  .dock-button {
+    padding: 0 12px;
+  }
+
+  .dock-label-optional {
+    display: none;
+  }
+
+  .dock-arrow {
+    display: none;
+  }
+
+  .dock-button {
+    padding: 0 10px;
+  }
+
+  .dock-button-primary {
+    padding: 0 16px;
+  }
+
+  .dock-divider {
+    margin: 0 2px;
+  }
+
   .header-action,
   .new-model-button {
     min-height: 40px;
     font-size: 12px;
   }
 
-  .workspace-bottom {
-    flex-wrap: wrap;
-  }
-
-  .change-summary {
-    width: 100%;
-  }
-
-  .edit-actions {
-    margin-left: auto;
-  }
 }
