@@ -155,7 +155,7 @@ export default function HeroHead3D() {
         gl={{ alpha: true, antialias: true }}
         aria-label="Dönen 3D kafa modeli: burnun öncesi ve sonrası"
       >
-        <hemisphereLight args={['#ffffff', '#eef0d0', 1.5]} />
+        <hemisphereLight args={['#ffffff', '#efe9cc', 1.5]} />
         <directionalLight position={[0.4, 0.5, 1]} intensity={1.1} />
         <directionalLight position={[-0.6, 0.2, -0.4]} intensity={0.35} />
         <Suspense fallback={null}>

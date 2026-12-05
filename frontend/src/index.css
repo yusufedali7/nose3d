@@ -8,35 +8,35 @@
 :root {
   color-scheme: light;
 
-  /* Palet: #FBFDD8 krem · #CFD661 limon · #53A2C7 gök mavisi · #324E90 lacivert */
-  --bg: #fbfdd8;
+  /* Palet: #FBF5DD krem · #E7E1B1 kum · #306D29 yeşil · #0D530E koyu yeşil */
+  --bg: #fbf5dd;
   --stage-bg:
-    radial-gradient(120% 90% at 18% 0%, #fdfeec 0%, rgb(253 254 236 / 0%) 55%),
-    radial-gradient(90% 80% at 100% 100%, rgb(207 214 97 / 40%) 0%, rgb(207 214 97 / 0%) 60%),
-    radial-gradient(70% 60% at 0% 100%, rgb(83 162 199 / 16%) 0%, rgb(83 162 199 / 0%) 60%),
-    linear-gradient(180deg, #fbfdd8 0%, #f2f5c8 100%);
-  --paper: #fdfdf3;
-  --paper-deep: #f4f6dc;
-  --paper-hover: #eef1d0;
-  --glass: rgb(253 254 242 / 70%);
-  --glass-strong: rgb(253 254 242 / 88%);
+    radial-gradient(120% 90% at 18% 0%, #fdf9ea 0%, rgb(253 249 234 / 0%) 55%),
+    radial-gradient(90% 80% at 100% 100%, rgb(231 225 177 / 75%) 0%, rgb(231 225 177 / 0%) 60%),
+    radial-gradient(70% 60% at 0% 100%, rgb(48 109 41 / 7%) 0%, rgb(48 109 41 / 0%) 60%),
+    linear-gradient(180deg, #fbf5dd 0%, #f1eac4 100%);
+  --paper: #fdfaee;
+  --paper-deep: #f5efd6;
+  --paper-hover: #efe8c8;
+  --glass: rgb(253 250 238 / 70%);
+  --glass-strong: rgb(253 250 238 / 88%);
   --glass-border: rgb(255 255 255 / 70%);
-  --ink: #1d2742;
-  --pencil: #5d6478;
-  --rule: rgb(29 39 66 / 9%);
-  --rule-strong: rgb(29 39 66 / 17%);
-  --rule-soft: rgb(29 39 66 / 7%);
-  --model-ground: #f3f5d2;
-  --overlay: rgb(253 254 242 / 78%);
+  --ink: #1c2a1d;
+  --pencil: #5f6656;
+  --rule: rgb(28 42 29 / 9%);
+  --rule-strong: rgb(28 42 29 / 17%);
+  --rule-soft: rgb(28 42 29 / 7%);
+  --model-ground: #f3ecd0;
+  --overlay: rgb(253 250 238 / 78%);
 
-  --accent: #324e90;
-  --accent-strong: #263d73;
-  --accent-soft: rgb(50 78 144 / 10%);
+  --accent: #0d530e;
+  --accent-strong: #0a400b;
+  --accent-soft: rgb(13 83 14 / 9%);
   --on-accent: #ffffff;
-  --sky: #53a2c7;
-  --sky-soft: rgb(83 162 199 / 16%);
-  --lime: #cfd661;
-  --lime-soft: rgb(207 214 97 / 38%);
+  --sky: #306d29;
+  --sky-soft: rgb(48 109 41 / 14%);
+  --lime: #e7e1b1;
+  --lime-soft: rgb(231 225 177 / 70%);
   --danger: #c2412b;
   --danger-text: #a23422;
   --danger-soft: rgb(194 65 43 / 8%);
@@ -54,8 +54,8 @@
   --radius: 14px;
   --radius-sm: 10px;
   --radius-lg: 24px;
-  --shadow-sm: 0 1px 2px rgb(29 39 66 / 6%);
-  --shadow: 0 1px 2px rgb(29 39 66 / 5%), 0 18px 48px rgb(29 39 66 / 10%);
+  --shadow-sm: 0 1px 2px rgb(28 42 29 / 6%);
+  --shadow: 0 1px 2px rgb(28 42 29 / 5%), 0 18px 48px rgb(28 42 29 / 10%);
   --blur: blur(22px) saturate(1.15);
   --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
   --font-display: 'Sitka Display', 'Sitka Heading', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;

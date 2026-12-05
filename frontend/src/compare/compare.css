@@ -136,7 +136,7 @@
   bottom: 0;
   width: 0;
   border-left: 2px solid #ffffff;
-  box-shadow: 0 0 0 0.5px rgb(29 39 66 / 25%);
+  box-shadow: 0 0 0 0.5px rgb(28 42 29 / 25%);
 }
 
 .wipe-handle {
@@ -152,7 +152,7 @@
   border-radius: 50%;
   color: var(--sky);
   background: #ffffff;
-  box-shadow: 0 4px 14px rgb(29 39 66 / 12%);
+  box-shadow: 0 4px 14px rgb(28 42 29 / 12%);
   cursor: ew-resize;
   touch-action: none;
   transform: translate(-50%, -50%);

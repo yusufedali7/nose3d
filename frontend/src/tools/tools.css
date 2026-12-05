@@ -80,7 +80,7 @@
 .tool-control.is-selected {
   border-color: var(--rule-soft);
   background: #ffffff;
-  box-shadow: var(--shadow-sm), 0 6px 18px rgb(29 39 66 / 6%);
+  box-shadow: var(--shadow-sm), 0 6px 18px rgb(28 42 29 / 6%);
 }
 
 .tool-control-heading {
@@ -166,7 +166,7 @@
   border: 2px solid var(--sky);
   border-radius: 50%;
   background: #ffffff;
-  box-shadow: 0 1px 4px rgb(29 39 66 / 20%);
+  box-shadow: 0 1px 4px rgb(28 42 29 / 20%);
   appearance: none;
 }
 
@@ -176,7 +176,7 @@
   border: 2px solid var(--sky);
   border-radius: 50%;
   background: #ffffff;
-  box-shadow: 0 1px 4px rgb(29 39 66 / 20%);
+  box-shadow: 0 1px 4px rgb(28 42 29 / 20%);
 }
 
 .tool-control input[type='range']:active::-webkit-slider-thumb {

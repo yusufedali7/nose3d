@@ -61,7 +61,7 @@
   border-color: transparent;
   color: var(--on-accent);
   background: var(--accent);
-  box-shadow: 0 12px 32px rgb(50 78 144 / 28%);
+  box-shadow: 0 12px 32px rgb(13 83 14 / 28%);
 }
 
 .lp-btn-red:hover {
@@ -202,7 +202,7 @@
   position: absolute;
   inset: 8% 10% 12%;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(255 255 255 / 90%), rgb(207 214 97 / 22%) 70%, rgb(207 214 97 / 0%));
+  background: radial-gradient(closest-side, rgb(255 255 255 / 90%), rgb(231 225 177 / 45%) 70%, rgb(231 225 177 / 0%));
   pointer-events: none;
 }
 

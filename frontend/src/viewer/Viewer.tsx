@@ -273,7 +273,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
         >
           {/* Arka plan yok: tuval saydam, arkadaki milimetrik kâğıt (CSS) görünür. */}
           {/* Ton eşleme yok: dokunun fotoğraf renkleri korunur; yumuşak ışık (pürüzlülük 1, metalik 0). */}
-          <hemisphereLight args={['#ffffff', '#eef0d0', 1.6]} />
+          <hemisphereLight args={['#ffffff', '#efe9cc', 1.6]} />
           <directionalLight position={[0, 0.4, 1]} intensity={0.9} />
           <Suspense fallback={null}>
             {placeholder ? (

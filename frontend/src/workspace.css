@@ -109,7 +109,7 @@
   height: 8px;
   flex: 0 0 auto;
   border-radius: 50%;
-  background: #9aa52a;
+  background: #306d29;
   box-shadow: 0 0 0 4px var(--lime-soft);
 }
 
@@ -329,7 +329,7 @@
 
 .dim-label {
   fill: currentColor;
-  stroke: #f6f8d6;
+  stroke: #f8f2d8;
   stroke-width: 4px;
   stroke-linejoin: round;
   paint-order: stroke;
