@@ -203,17 +203,44 @@ async def _read_images(uploads: dict[str, UploadFile | None]) -> tuple[dict[str,
     for view, up in uploads.items():
         if up is None:
             continue
-        data = np.frombuffer(await up.read(), dtype=np.uint8)
-        bgr = cv2.imdecode(data, cv2.IMREAD_COLOR) if data.size else None
-        if bgr is None:
+        rgb = decode_image(await up.read())
+        if rgb is None:
             unreadable.append(view)
             continue
-        h, w = bgr.shape[:2]
+        h, w = rgb.shape[:2]
         s = MAX_SIDE_PX / max(h, w)
         if s < 1:
-            bgr = cv2.resize(bgr, (round(w * s), round(h * s)), interpolation=cv2.INTER_AREA)
-        images[view] = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+            rgb = cv2.resize(rgb, (round(w * s), round(h * s)), interpolation=cv2.INTER_AREA)
+        images[view] = rgb
     return images, unreadable
+
+
+def decode_image(data: bytes) -> np.ndarray | None:
+    """Fotoğraf baytlarını HxWx3 RGB uint8'e çözer; okunamazsa None.
+
+    Önce OpenCV (JPG/PNG/WebP; EXIF yönünü uygular). Okuyamazsa Pillow: iPhone'un varsayılan HEIC/HEIF
+    biçimi `pillow-heif` ile açılır, EXIF yönü uygulanır. pillow-heif kurulu değilse yalnızca HEIC okunamaz.
+    """
+    if not data:
+        return None
+    bgr = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
+    if bgr is not None:
+        return cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+    import io
+
+    from PIL import Image, ImageOps
+
+    try:
+        import pillow_heif
+
+        pillow_heif.register_heif_opener()
+    except ImportError:
+        pass
+    try:
+        with Image.open(io.BytesIO(data)) as im:
+            return np.asarray(ImageOps.exif_transpose(im).convert("RGB"))
+    except Exception:  # noqa: BLE001 — bozuk/desteklenmeyen dosya → "fotoğraf okunamadı"
+        return None
 
 
 @app.get("/health")
@@ -332,7 +359,7 @@ async def reconstruct(
             tex = _attempt(
                 "texture.bake_texture", warnings, texture.bake_texture,
                 vertices, flame.faces, models["uv"][0], models["uv"][1], views, fit.cameras,
-                raster=models["uv_raster"], eyes=eyes or None, timings=tex_ms,
+                raster=models["uv_raster"], eyes=eyes or None, nose=masks.get("nose"), timings=tex_ms,
             )
             log.info("doku iç adımları: %s | görünümler: %s", tex_ms, sorted(views))
             if DEBUG_OVERLAYS:  # son mesh'in fotoğrafa izdüşümü: eksen/ayna hatası kanıtı

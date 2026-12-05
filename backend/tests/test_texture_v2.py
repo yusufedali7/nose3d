@@ -1,4 +1,4 @@
-"""texture v2: z-buffer görünürlüğü, çok görünüm + LAB renk eşleme, göz diski, FLAME ortalama mesh."""
+"""texture v2: z-buffer görünürlüğü, çok görünüm + LAB renk eşleme, göz/burun deliği yalnızca ön foto, FLAME ortalama mesh."""
 
 import pickle
 import time
@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from app.texture import EYE_PUPIL, EYE_SCLERA, bake_texture, rasterize_uv
+from app.texture import NOSTRIL_NY, NOSTRIL_RGB, bake_texture, rasterize_uv, vertex_normals
 from synthetic import front_camera, gradient_image, two_spheres, uv_sphere, yaw_camera
 
 S = 512
@@ -50,15 +50,42 @@ def test_multiview_coverage_and_lab_color_match():
     assert np.abs(raw[m3].astype(float) - [180, 140, 120]).max() > 30  # eşleme olmasa renk sıçrardı
 
 
-def test_eye_disc():
-    v, f, uv = uv_sphere(0.012)  # göz küresi boyutunda
-    r = rasterize_uv(uv, f, S)
-    tex = bake_texture(v, f, uv, f, {"front": solid((200, 160, 140))}, {"front": front_camera(0.3)}, raster=r,
-                       eyes=[np.arange(len(v))])
-    front = int(np.argmax(v[:, 2]))
-    side = int(np.argmax(v[:, 0]))
-    assert np.abs(tex[texel(uv[front])].astype(float) - EYE_PUPIL).max() < 10
-    assert np.abs(tex[texel(uv[side])].astype(float) - EYE_SCLERA).max() < 10
+FRONT, SIDE = (200, 160, 140), (90, 60, 50)
+SIDE_CAMS = {"front": front_camera(), "right45": yaw_camera(45), "left45": yaw_camera(-45)}
+
+
+def bake_front_vs_side(v, f, uv, **kw):
+    imgs = {"front": solid(FRONT), "right45": solid(SIDE), "left45": solid(SIDE)}
+    return bake_texture(v, f, uv, f, imgs, SIDE_CAMS, raster=rasterize_uv(uv, f, S), return_mask=True,
+                        color_match=False, **kw)
+
+
+def test_eyes_front_photo_only():
+    v, f, uv = uv_sphere()
+    tex, mask = bake_front_vs_side(v, f, uv, eyes=[np.arange(len(v))])
+    seen = tex[mask].astype(float)
+    assert np.abs(seen - FRONT).max() <= 3  # hiçbir göz texel'i yan fotoğraftan renk almadı
+    side = int(np.argmax(v[:, 0]))  # yalnızca yan kameraların gördüğü nokta → ön renkten dolar, yan renk değil
+    assert np.abs(tex[texel(uv[side])].astype(float) - SIDE).max() > 40
+    tex_all, _ = bake_front_vs_side(v, f, uv)
+    assert np.abs(tex_all[texel(uv[side])].astype(float) - SIDE).max() <= 3  # göz değilse yan renk gelirdi
+
+
+def test_nostrils_front_photo_only_or_dark():
+    v, f, uv = uv_sphere()
+    side = (60, 200, 60)  # yeşil: ten ve koyu renkten açıkça ayrılır
+    imgs = {"front": solid(FRONT), "right45": solid(side), "left45": solid(side)}
+    tex, mask = bake_texture(v, f, uv, f, imgs, SIDE_CAMS, raster=rasterize_uv(uv, f, S), return_mask=True,
+                             color_match=False, nose=np.arange(len(v)))
+    n = vertex_normals(v, f)
+    down = np.where(n[:, 1] < NOSTRIL_NY - 0.05)[0]  # burun deliği bölgesi (aşağı bakan)
+    got = np.array([tex[texel(uv[i])] for i in down], dtype=float)
+    to_front = np.abs(got - FRONT).max(1)
+    to_dark = np.abs(got - NOSTRIL_RGB).max(1)
+    assert ((to_front <= 3) | (to_dark <= 3)).all()  # ya ön foto ya sabit koyu; yan renk/sızıntı yok
+    assert (to_dark <= 3).any() and (to_front <= 3).any()
+    flat = int(np.argmax(v[:, 0] - 10 * np.abs(v[:, 1])))  # yatay, yana bakan (burun deliği değil) → yan renk alır
+    assert np.abs(tex[texel(uv[flat])].astype(float) - side).max() <= 3
 
 
 def test_v1_signature_still_works():
@@ -67,10 +94,10 @@ def test_v1_signature_still_works():
     assert tex.shape == (256, 256, 3) and tex.dtype == np.uint8
 
 
-@pytest.mark.skipif(not (ASSETS / "flame" / "flame2023_Open.pkl").exists() or not list(ASSETS.rglob("flame_uv.npz")),
+@pytest.mark.skipif(not all(list(ASSETS.rglob(n)) for n in ("flame2023_Open.pkl", "FLAME_masks.pkl", "flame_uv.npz")),
                     reason="FLAME varlıkları yok")
 def test_flame_mean_mesh_three_views():
-    with open(ASSETS / "flame" / "flame2023_Open.pkl", "rb") as fh:
+    with open(next(ASSETS.rglob("flame2023_Open.pkl")), "rb") as fh:  # assets/ altında adıyla (A kuralı)
         d = pickle.load(fh, encoding="latin1")
     with open(next(ASSETS.rglob("FLAME_masks.pkl")), "rb") as fh:
         masks = pickle.load(fh, encoding="latin1")
@@ -84,7 +111,8 @@ def test_flame_mean_mesh_three_views():
     imgs = {k: gradient_image((1024, 768)) for k in cams}
     timings: dict = {}
     t0 = time.perf_counter()
-    tex, mask = bake_texture(V, F, vt, ft, imgs, cams, raster=r, return_mask=True, eyes=eyes, timings=timings)
+    tex, mask = bake_texture(V, F, vt, ft, imgs, cams, raster=r, return_mask=True, eyes=eyes, nose=masks["nose"],
+                             timings=timings)
     ms = (time.perf_counter() - t0) * 1000
     print(f"\nFLAME 3 görünüm 1024² CPU: {ms:.0f} ms | {timings}")
     covered = r.face_id >= 0

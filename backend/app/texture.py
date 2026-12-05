@@ -7,7 +7,8 @@ Her texel → 3D nokta → her kameraya izdüşüm → bilineer renk örnekleme 
 - ağırlık = max(0, n·v)^k × görünürlük × görüntü kenarında yumuşak azalma
 - dikiş yumuşatma: görünüm ağırlık haritaları UV'de bulanıklaştırılır (feathering)
 - renk eşleme: ±45 görünümleri ön görünüme LAB ortalama/std ile uydurulur (örtüşen bölgede)
-- delik doldurma: bulanık uzatma + ortalama ten rengi; göz küreleri düz iris diski
+- delik doldurma: bulanık uzatma + ortalama ten rengi
+- göz küreleri ve burun delikleri YALNIZCA ön fotoğraftan (±45 eğik bakışta yanlış renk taşır)
 
 Kurallar:
 - Doku görüntüsünde satır 0 = v=1 (OBJ/trimesh kuralı; GLB'ye yazarken trimesh çevirir).
@@ -25,6 +26,8 @@ import cv2
 import numpy as np
 
 DEFAULT_SKIN_RGB = np.array([190.0, 150.0, 130.0])
+NOSTRIL_NY = -0.3  # burun maskesinde bu değerden aşağı bakan normal → burun deliği bölgesi (yalnızca ön foto)
+NOSTRIL_RGB = np.array([55, 38, 34], dtype=np.uint8)  # ön fotoğrafın görmediği burun deliği texel'leri (sabit koyu)
 
 
 @dataclass
@@ -137,6 +140,7 @@ def bake_texture(
     color_match: bool = True,
     reference_view: str = "front",
     eyes: list[np.ndarray] | None = None,
+    nose: np.ndarray | None = None,
     timings: dict | None = None,
 ):
     """Fotoğraflardan (size, size, 3) uint8 RGB doku üretir (v2: çok görünüm).
@@ -158,7 +162,10 @@ def bake_texture(
         feather_sigma: dikiş yumuşatma; görünüm ağırlık haritaları UV'de bu sigma (texel) ile bulanıklaşır.
         color_match: ±45 vb. görünümleri `reference_view`'a LAB ortalama/std eşlemesiyle uydurur.
         eyes: göz küresi vertex indeks dizileri (ör. [masks["left_eyeball"], masks["right_eyeball"]]);
-            verilirse göz küreleri düz iris/göz bebeği diskiyle boyanır.
+            verilirse göz küreleri yalnızca `reference_view` (ön) fotoğrafından renk alır.
+        nose: burun maskesi vertex indeksleri; maskenin aşağı bakan yüzeyi (n_y < NOSTRIL_NY: burun
+            delikleri, kolumella altı, kanat tabanı) yalnızca ön fotoğraftan renk alır; ön fotoğrafın
+            görmediği kısmı sabit koyu renk (NOSTRIL_RGB) olur, komşu renkler içeri sızmaz.
         timings: verilirse adım adım ms yazılır.
     """
     clock = _Clock(timings)
@@ -177,6 +184,13 @@ def bake_texture(
     vn = vertex_normals(vertices, faces)
     normals = np.einsum("nk,nkj->nj", b, vn[tri_faces])
     normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
+    front_only = np.zeros(len(points), dtype=bool)  # yalnızca ön fotoğraftan renk alacak texel'ler
+    for idx in eyes or []:
+        front_only |= np.isin(faces, np.asarray(idx)).all(1)[fid]
+    nostril = np.zeros(len(points), dtype=bool)
+    if nose is not None:
+        nostril = np.isin(faces, np.asarray(nose)).all(1)[fid] & (normals[:, 1] < NOSTRIL_NY)
+        front_only |= nostril
     clock("points")
 
     order = sorted((v for v in images if images[v] is not None and cameras.get(v) is not None), key=lambda v: v != reference_view)
@@ -198,6 +212,8 @@ def bake_texture(
         if valid.any():
             edge = np.minimum.reduce([xy[valid, 0], W - 1 - xy[valid, 0], xy[valid, 1], H - 1 - xy[valid, 1]])
             w[valid] = np.clip(ndv[valid], 0, 1) ** k * np.clip(edge / max(edge_frac * max(H, W), 1e-6), 0, 1)
+            if view != reference_view:
+                w[front_only] = 0.0
             col = np.zeros((len(points), 3), dtype=np.float32)
             col[valid] = sample_bilinear(img[..., :3], xy[valid])
             weights[view], colors[view] = w, col
@@ -228,11 +244,9 @@ def bake_texture(
     tex.reshape(-1, 3)[cov_idx[seen]] = acc[seen] / wsum[seen, None]
     mask.ravel()[cov_idx[seen]] = True
     out = fill_holes(tex, mask)
+    out.reshape(-1, 3)[cov_idx[nostril & ~seen]] = NOSTRIL_RGB
     clock("blend_fill")
 
-    if eyes:
-        _paint_eyes(out, vertices, faces, eyes, points, fid, cov_idx)
-        clock("eyes")
     return (out, mask) if return_mask else out
 
 
@@ -290,30 +304,6 @@ def _match_lab(col, w, ref_col, ref_w, thr: float = 0.05, min_overlap: int = 200
     out = col.copy()
     out[sel] = _lab_to_rgb((_rgb_to_lab(col[sel]) - mu_v) * ratio + mu_r)
     return out
-
-
-EYE_SCLERA = np.array([225.0, 220.0, 212.0])
-EYE_IRIS = np.array([70.0, 52.0, 38.0])
-EYE_PUPIL = np.array([18.0, 15.0, 14.0])
-IRIS_DEG, PUPIL_DEG = 32.0, 12.0  # göz küresi merkezinden +Z eksenine açı (FLAME göz yarıçapı ≈ 12 mm)
-
-
-def _paint_eyes(tex, vertices, faces, eyes, points, fid, cov_idx) -> None:
-    """Göz küresi texel'lerini düz disk ile boyar: sklera, koyu iris, göz bebeği (bakış +Z)."""
-    flat = tex.reshape(-1, 3)
-    for idx in eyes:
-        idx = np.asarray(idx)
-        on_eye = np.isin(faces, idx).all(1)[fid]
-        if not on_eye.any():
-            continue
-        d = points[on_eye] - vertices[idx].mean(0)
-        cosang = d[:, 2] / np.maximum(np.linalg.norm(d, axis=1), 1e-12)
-        ang = np.degrees(np.arccos(np.clip(cosang, -1, 1)))
-        t_iris = np.clip((IRIS_DEG + 2 - ang) / 4, 0, 1)[:, None]  # 2° yumuşak kenar
-        t_pupil = np.clip((PUPIL_DEG + 1.5 - ang) / 3, 0, 1)[:, None]
-        col = EYE_SCLERA * (1 - t_iris) + EYE_IRIS * t_iris
-        col = col * (1 - t_pupil) + EYE_PUPIL * t_pupil
-        flat[cov_idx[on_eye]] = np.rint(col).astype(np.uint8)
 
 
 def fill_holes(texture: np.ndarray, valid_mask: np.ndarray, sigma: float = 12.0) -> np.ndarray:
