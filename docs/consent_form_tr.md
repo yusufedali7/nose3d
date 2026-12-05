@@ -1,6 +1,4 @@
-# Gönüllü Katılım ve Fotoğraf Kullanım Onay Formu (TASLAK)
-
-> Sahibi: D. Taslaktır; organizasyonun koşullarıyla karşılaştırılıp imzaya sunulmadan önce takımca gözden geçirilir.
+# Gönüllü Katılım ve Fotoğraf Kullanım Onay Formu
 
 **Etkinlik:** Marmara Bölgesi Yapay Zekâ Hackathonu — Pro Sicht · Sakarya Üniversitesi · 5–6 Aralık 2026
 **Proje:** nose3d — fotoğraftan 3D burun simülasyonu
@@ -8,28 +6,26 @@
 
 ## Ne yapılacak
 
-Yüzünüzün telefonla çekilmiş fotoğraflarından (ön, sağ ve sol 45°, sağ ve sol 90°) ve isteğe bağlı 5–10 saniyelik kısa bir videodan bilgisayarda 3D kafa modeli üretilecektir. Takım ayrıca kumpasla burun ölçüleri (kanat genişliği, burun uzunluğu) alabilir.
+Yüzünüzün fotoğrafları (ön, sağ ve sol 45°, sağ ve sol 90°) ve isteğe bağlı 5–10 saniyelik videonuz bilgisayarda işlenerek 3D kafa modeli üretilebilir. Kumpasla kanat genişliği ve burun uzunluğu ölçülebilir. Kumpas yüze temas eder; ölçüm ağrısızdır.
 
 ## Verilerinizin kullanımı
 
-- Fotoğraflarınız, videonuz, ölçüleriniz ve bunlardan üretilen 3D modeller **yalnızca bu etkinlik süresince**, uygulamanın geliştirilmesi ve test edilmesi için kullanılır.
-- Bu veriler **paylaşılmaz**, internete yüklenmez, sosyal medyada veya portföyde gösterilmez.
-- Veriler yalnızca takımın etkinlikte kullandığı bilgisayarda saklanır; kod deposuna (GitHub) eklenmez.
-- Tüm fotoğraflar, videolar ve üretilen modeller **etkinlik sonunda silinir**.
+- Fotoğraf ve videolarınız bulut servislerine veya yapay zekâ sohbet araçlarına yüklenmez; bilgisayarda işlenir.
+- Fotoğraf, video, ölçüm ve 3D modeliniz yalnızca bu etkinlikte geliştirme ve test için kullanılır. Paylaşılmaz, internete yüklenmez, sosyal medyada veya portföyde gösterilmez ve kod deposuna eklenmez.
+- Tüm bu veriler etkinlik sonunda silinir.
+- Pro Sicht projenin kodunu kullanma hakkına sahiptir. Bu hak gönüllünün fotoğraflarını, videosunu ve bunlardan üretilen 3D modelini kapsamaz.
 - Bu araç bir simülasyondur; **tıbbi karar yerine geçmez**.
 
 ## Haklarınız
 
-- Katılım gönüllüdür. Etkinlik süresince istediğiniz an onayınızı geri çekebilir ve verilerinizin hemen silinmesini isteyebilirsiniz.
+Katılım gönüllüdür. Onayınızı istediğiniz an geri çekip verilerinizin silinmesini isteyebilirsiniz. Başvuru kişisi: Ad Soyad .................................... Telefon ....................................
 
 ## Onay
 
-Yukarıdaki bilgileri okudum ve anladım. Fotoğraflarımın ve ölçülerimin yalnızca bu koşullarla kullanılmasına onay veriyorum.
+Yukarıdaki bilgileri okudum ve anladım. Fotoğraflarımın, videomun ve ölçülerimin bu koşullarla kullanılmasına onay veriyorum.
 
 | | |
 |---|---|
 | Ad Soyad | |
 | Tarih | |
 | İmza | |
-
-**Takım adına sorumlu kişi:** ..................................  İmza: ..................

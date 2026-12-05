@@ -1,16 +1,393 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import UploadScreen from './upload/UploadScreen'
+import type { ReconstructResult } from './upload/types'
+import CompareView from './compare/CompareView'
+import type { ViewerHandle } from './viewer/Viewer'
 import Viewer from './viewer/Viewer'
+import ToolPanel from './tools/ToolPanel'
+import { displayToolUnit, getDefaultToolValues, NOSE_VIEWS, parseNoseRegions } from './tools/types'
+import type { NoseRegions, NoseTool, NoseView } from './tools/types'
+import { downloadChanges, downloadEditedGlb, downloadPlanPdf } from './export/exportTools'
+import type { ChangeEntry } from './export/exportTools'
+import './workspace.css'
 
-export default function App() {
+type WorkspaceMode = 'edit' | 'side' | 'wipe'
+
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/+$/, '')
+const MOCK_MODE = import.meta.env.VITE_USE_MOCK === '1'
+const STEP_LABELS: Record<string, string> = {
+  check: 'Kontrol',
+  landmarks: 'Yüz noktaları',
+  fit: 'Model uyumu',
+  nose: 'Burun iyileştirme',
+  texture: 'Doku',
+  export: 'Dışa aktarma',
+}
+
+const MOCK_REGIONS: NoseRegions = {
+  version: 1,
+  units: 'meters',
+  vertex_count: 5023,
+  landmarks: { pronasale: 0, subnasale: 1, nasion: 2, alare_l: 3, alare_r: 4 },
+  tools: [
+    { id: 'dorsal_hump', label_tr: 'Burun sırtı kemeri', unit: 'mm', min: -4, max: 2, default: 0, view: 'right90', symmetric: false, vertices: [], weights: [], direction: { type: 'axis', axis: [0, 0, 1] } },
+    { id: 'tip_projection', label_tr: 'Burun ucu çıkıklığı', unit: 'mm', min: -4, max: 4, default: 0, view: 'right90', symmetric: false, vertices: [], weights: [], direction: { type: 'axis', axis: [0, 0, 1] } },
+    { id: 'tip_rotation', label_tr: 'Burun ucu kalkıklığı', unit: 'deg', min: -15, max: 15, default: 0, view: 'right90', symmetric: false, vertices: [], weights: [], direction: { type: 'rotate' } },
+    { id: 'tip_width', label_tr: 'Burun ucu genişliği', unit: 'mm', min: -3, max: 1, default: 0, view: 'front', symmetric: true, vertices: [], weights: [], direction: { type: 'radial_x' } },
+    { id: 'alar_base_width', label_tr: 'Kanat tabanı genişliği', unit: 'mm', min: -4, max: 2, default: 0, view: 'front', symmetric: true, vertices: [], weights: [], direction: { type: 'radial_x' } },
+    { id: 'dorsal_width', label_tr: 'Burun sırtı genişliği', unit: 'mm', min: -2, max: 2, default: 0, view: 'front', symmetric: true, vertices: [], weights: [], direction: { type: 'radial_x' } },
+    { id: 'radix', label_tr: 'Burun kökü', unit: 'mm', min: -3, max: 3, default: 0, view: 'right90', symmetric: false, vertices: [], weights: [], direction: { type: 'axis', axis: [0, 1, 0] } },
+    { id: 'nose_length', label_tr: 'Burun uzunluğu', unit: 'mm', min: -5, max: 5, default: 0, view: 'right90', symmetric: false, vertices: [], weights: [], direction: { type: 'axis', axis: [0, 0, 1] } },
+    { id: 'columella', label_tr: 'Delikler arası köprü', unit: 'mm', min: -3, max: 3, default: 0, view: 'bottom', symmetric: false, vertices: [], weights: [], direction: { type: 'axis', axis: [0, 1, 0] } },
+    { id: 'alar_flare', label_tr: 'Kanat açıklığı', unit: 'mm', min: -2, max: 2, default: 0, view: 'bottom', symmetric: true, vertices: [], weights: [], direction: { type: 'radial_x' } },
+    { id: 'deviation', label_tr: 'Eğrilik düzeltme', unit: '%', min: 0, max: 100, default: 0, view: 'front', symmetric: false, vertices: [], weights: [], direction: { type: 'radial_x' } },
+    { id: 'supratip', label_tr: 'Uç üstü çukurluğu', unit: 'mm', min: -2, max: 2, default: 0, view: 'right90', symmetric: false, vertices: [], weights: [], direction: { type: 'axis', axis: [0, 0, 1] } },
+  ],
+}
+
+function resolveApiAsset(path: string): string | null {
+  try {
+    return new URL(path, `${API_BASE_URL}/`).toString()
+  } catch {
+    return null
+  }
+}
+
+function formatNumber(value: number): string {
+  return new Intl.NumberFormat('tr-TR').format(value)
+}
+
+function formatToolValue(tool: NoseTool, value: number): string {
+  return `${new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 }).format(value)} ${displayToolUnit(tool.unit)}`
+}
+
+function App() {
+  const [model, setModel] = useState<ReconstructResult | null>(null)
+  const [regions, setRegions] = useState<NoseRegions | null>(null)
+  const [regionsError, setRegionsError] = useState('')
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('edit')
+  const [view, setView] = useState<NoseView>('front')
+  const [toolValues, setToolValues] = useState<Record<string, number>>({})
+  const [history, setHistory] = useState<ChangeEntry[]>([])
+  const [undoStack, setUndoStack] = useState<Record<string, number>[]>([])
+  const [showMeasurements, setShowMeasurements] = useState(false)
+  const [showDifference, setShowDifference] = useState(false)
+  const [canEdit, setCanEdit] = useState(false)
+  const [viewerIssue, setViewerIssue] = useState('')
+  const [exportMessage, setExportMessage] = useState('')
+  const [regionsLoading, setRegionsLoading] = useState(false)
+  const viewerRef = useRef<ViewerHandle | null>(null)
+  const workspaceStartedAt = useRef(0)
+
+  const defaultValues = useMemo(() => getDefaultToolValues(regions), [regions])
+  const modelUrl = useMemo(
+    () => model && !MOCK_MODE ? resolveApiAsset(model.glb_url) : null,
+    [model],
+  )
+  const modelUrlError = model && !MOCK_MODE && !modelUrl
+    ? 'Sunucudan geçerli model adresi alınamadı.'
+    : ''
+
+  useEffect(() => {
+    if (!model || MOCK_MODE) return
+    const url = resolveApiAsset(model.nose_regions_url)
+    if (!url) return
+
+    const controller = new AbortController()
+
+    fetch(url, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Burun bölgeleri sunucudan alınamadı.')
+        const parsed = parseNoseRegions(await response.json() as unknown)
+        if (!parsed) throw new Error('Burun bölgeleri yanıtı sözleşmeye uymuyor.')
+        setRegions(parsed)
+        setToolValues(getDefaultToolValues(parsed))
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+        setRegions(null)
+        setToolValues({})
+        setRegionsError(error instanceof Error ? error.message : 'Burun araçları yüklenemedi.')
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setRegionsLoading(false)
+      })
+
+    return () => controller.abort()
+  }, [model])
+
+  const onCapability = useCallback((editable: boolean, issue: string) => {
+    setCanEdit(editable)
+    setViewerIssue(issue)
+  }, [])
+
+  const onModelReady = useCallback((result: ReconstructResult) => {
+    setRegionsError('')
+    setViewerIssue('')
+    setCanEdit(false)
+    setWorkspaceMode('edit')
+    setView('front')
+    setShowMeasurements(false)
+    setShowDifference(false)
+    setExportMessage('')
+    setHistory([])
+    setUndoStack([])
+    workspaceStartedAt.current = Date.now()
+    if (MOCK_MODE) {
+      setRegions(MOCK_REGIONS)
+      setToolValues(getDefaultToolValues(MOCK_REGIONS))
+      setRegionsLoading(false)
+    } else {
+      setRegions(null)
+      setToolValues({})
+      setRegionsLoading(Boolean(resolveApiAsset(result.nose_regions_url)))
+      if (!resolveApiAsset(result.nose_regions_url)) {
+        setRegionsError('Sunucudan geçerli burun bölgeleri adresi alınamadı.')
+      }
+    }
+    setModel(result)
+  }, [])
+
+  function addHistory(toolId: string, value: number) {
+    setHistory((entries) => [
+      ...entries,
+      { t: Math.floor((Date.now() - workspaceStartedAt.current) / 1000), tool: toolId, value },
+    ])
+  }
+
+  function changeTool(tool: NoseTool, value: number) {
+    setUndoStack((stack) => [...stack, toolValues])
+    setToolValues((current) => ({ ...current, [tool.id]: value }))
+    addHistory(tool.id, value)
+    setExportMessage('')
+  }
+
+  function undoChange() {
+    const previous = undoStack[undoStack.length - 1]
+    if (!previous) return
+    const restored = { ...defaultValues, ...previous }
+    const affectedIds = new Set([...Object.keys(toolValues), ...Object.keys(restored)])
+    for (const toolId of affectedIds) {
+      const value = restored[toolId]
+      if (value !== undefined && toolValues[toolId] !== value) addHistory(toolId, value)
+    }
+    setToolValues(restored)
+    setUndoStack((stack) => stack.slice(0, -1))
+    setExportMessage('')
+  }
+
+  function resetTools() {
+    if (Object.keys(toolValues).every((id) => toolValues[id] === defaultValues[id])) return
+    setUndoStack((stack) => [...stack, toolValues])
+    for (const [id, value] of Object.entries(defaultValues)) {
+      if (toolValues[id] !== value) addHistory(id, value)
+    }
+    setToolValues(defaultValues)
+    setExportMessage('')
+  }
+
+  function startNewModel() {
+    if (history.length > 0 && !window.confirm('Yeni model açılırsa bu oturumdaki düzenlemeler temizlenecek. Devam edilsin mi?')) return
+    setModel(null)
+    setRegions(null)
+    setToolValues({})
+    setHistory([])
+    setUndoStack([])
+  }
+
+  function exportJson() {
+    if (!model) return
+    try {
+      downloadChanges(model.model_id, regions, toolValues, history)
+      setExportMessage('Değişiklik JSON’u indirildi.')
+    } catch {
+      setExportMessage('Değişiklik JSON’u indirilemedi.')
+    }
+  }
+
+  async function exportGlb() {
+    if (!model) return
+    const scene = viewerRef.current?.getScene()
+    if (!scene) {
+      setExportMessage('GLB dışa aktarmak için model sahnesi henüz hazır değil.')
+      return
+    }
+    try {
+      await downloadEditedGlb(scene, model.model_id)
+      setExportMessage('Düzenlenmiş GLB indirildi.')
+    } catch {
+      setExportMessage('Düzenlenmiş GLB dışa aktarılamadı.')
+    }
+  }
+
+  function exportPdf() {
+    if (!model) return
+    try {
+      const screenshot = viewerRef.current?.capturePng() ?? null
+      if (!screenshot) {
+        setExportMessage('PDF paftası için 3D görüntüsü henüz hazır değil.')
+        return
+      }
+      downloadPlanPdf(model.model_id, toolValues, regions, screenshot)
+      setExportMessage('Simülasyon paftası PDF olarak indirildi.')
+    } catch {
+      setExportMessage('PDF paftası oluşturulamadı. Görüntüyü yeniden yükleyip tekrar deneyin.')
+    }
+  }
+
+  const changedTools = (regions?.tools ?? []).filter((tool) => toolValues[tool.id] !== undefined && toolValues[tool.id] !== tool.default)
+
   return (
     <div className="app">
       <header className="app-header">
-        <h1>nose3d</h1>
-        <span>Fotoğraftan 3D burun simülasyonu</span>
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">n</span>
+          <span className="brand-name">nose3d</span>
+          <span className="brand-divider" />
+          <span className="brand-caption">3D burun simülasyonu</span>
+        </div>
+        {model && (
+          <div className="header-actions">
+            <span className="model-id">Model · {model.model_id}</span>
+            <button type="button" className="header-action" onClick={exportJson}>JSON indir</button>
+            <button type="button" className="header-action" onClick={() => void exportGlb()}>GLB indir</button>
+            <button type="button" className="header-action header-action-accent" onClick={exportPdf}>Pafta PDF</button>
+            <button type="button" className="new-model-button" onClick={startNewModel}>Yeni model</button>
+          </div>
+        )}
       </header>
+
       <main className="app-main">
-        <Viewer />
+        {!model ? (
+          <UploadScreen onModelReady={onModelReady} />
+        ) : (
+          <section className="workspace">
+            <div className="workspace-topbar">
+              <nav className="workspace-tabs" aria-label="Çalışma görünümü">
+                <button type="button" className={workspaceMode === 'edit' ? 'is-active' : ''} onClick={() => setWorkspaceMode('edit')}>Düzenle</button>
+                <button type="button" className={workspaceMode === 'side' ? 'is-active' : ''} onClick={() => setWorkspaceMode('side')}>Yan yana</button>
+                <button type="button" className={workspaceMode === 'wipe' ? 'is-active' : ''} onClick={() => setWorkspaceMode('wipe')}>Perde</button>
+              </nav>
+              <div className="workspace-summary">
+                <span className="ready-dot" />
+                <strong>Model hazır</strong>
+                <span>Sunucu süresi · {formatNumber(model.elapsed_ms)} ms</span>
+                <details>
+                  <summary>İşlem adımları</summary>
+                  <ul>
+                    {Object.entries(model.steps_ms).map(([step, duration]) => (
+                      <li key={step}>{STEP_LABELS[step] ?? step}: {formatNumber(duration)} ms</li>
+                    ))}
+                  </ul>
+                </details>
+              </div>
+            </div>
+
+            <div className="workspace-layout">
+              <div className="workspace-main">
+                <div className="viewport-toolbar">
+                  <div className="view-switcher" role="group" aria-label="Model görünümü">
+                    {NOSE_VIEWS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        className={view === preset.id ? 'is-active' : ''}
+                        onClick={() => setView(preset.id)}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="display-options">
+                    <label>
+                      <input type="checkbox" checked={showMeasurements} onChange={(event) => setShowMeasurements(event.currentTarget.checked)} />
+                      Ölçüm çizgileri
+                    </label>
+                    {workspaceMode !== 'edit' && (
+                      <label>
+                        <input type="checkbox" checked={showDifference} onChange={(event) => setShowDifference(event.currentTarget.checked)} />
+                        Fark haritası
+                      </label>
+                    )}
+                  </div>
+                </div>
+
+                <div className={`workspace-stage${workspaceMode === 'edit' ? ' is-editing' : ''}`}>
+                  {workspaceMode === 'edit' ? (
+                    <Viewer
+                      ref={viewerRef}
+                      modelUrl={modelUrl}
+                      placeholder={MOCK_MODE}
+                      regions={regions}
+                      values={toolValues}
+                      view={view}
+                      showMeasurements={showMeasurements}
+                      showDifference={showDifference}
+                      onCapability={onCapability}
+                    />
+                  ) : (
+                    <CompareView
+                      modelUrl={modelUrl}
+                      placeholder={MOCK_MODE}
+                      regions={regions}
+                      view={view}
+                      defaultValues={defaultValues}
+                      values={toolValues}
+                      mode={workspaceMode}
+                      showMeasurements={showMeasurements}
+                      showDifference={showDifference}
+                      viewerRef={viewerRef}
+                      onCapability={onCapability}
+                    />
+                  )}
+                  {MOCK_MODE && <span className="mock-preview-note">Mock mod · örnek şekil kullanılıyor</span>}
+                </div>
+
+                <div className="workspace-bottom">
+                  <div className="change-summary">
+                    <span className="eyebrow">YAPILAN DEĞİŞİKLİKLER</span>
+                    {changedTools.length === 0 ? (
+                      <p>Henüz değişiklik yapılmadı.</p>
+                    ) : (
+                      <div className="change-chips">
+                        {changedTools.map((tool) => (
+                          <span key={tool.id}>{tool.label_tr} · {formatToolValue(tool, toolValues[tool.id])}</span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="edit-actions">
+                    <button type="button" className="quiet-button" disabled={undoStack.length === 0} onClick={undoChange}>Geri al</button>
+                    <button type="button" className="quiet-button" disabled={changedTools.length === 0} onClick={resetTools}>Sıfırla</button>
+                  </div>
+                </div>
+
+                {(exportMessage || regionsError || modelUrlError || regionsLoading || viewerIssue || model.warnings.length > 0) && (
+                  <div className="workspace-notices" role="status">
+                    {regionsLoading && <p>Burun araçları yükleniyor…</p>}
+                    {regionsError && <p className="notice-warning">{regionsError}</p>}
+                    {modelUrlError && <p className="notice-warning">{modelUrlError}</p>}
+                    {viewerIssue && !regionsError && <p className="notice-warning">{viewerIssue}</p>}
+                    {model.warnings.map((warning, index) => <p className="notice-warning" key={`${warning}-${index}`}>{warning}</p>)}
+                    {exportMessage && <p>{exportMessage}</p>}
+                  </div>
+                )}
+              </div>
+
+              <ToolPanel
+                regions={regions}
+                values={toolValues}
+                canEdit={canEdit && !MOCK_MODE}
+                onChange={changeTool}
+                onFocusView={setView}
+              />
+            </div>
+          </section>
+        )}
       </main>
       <footer className="app-footer">Bu araç tıbbi karar yerine geçmez.</footer>
     </div>
   )
 }
+
+export default App
