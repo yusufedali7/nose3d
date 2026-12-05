@@ -202,7 +202,7 @@ def run_e2e(data_in: Path, port: int, allow_stub: bool) -> None:
             if not report("sunucu açılışı", health is not None, f"{time.time() - t0:.0f} sn, /health {health} | log {log_path}"):
                 return
             r = subprocess.run([sys.executable, str(ROOT / "scripts" / "run_test_set.py"), "--in", str(data_in),
-                                "--out", str(out), "--url", url], capture_output=True, text=True, encoding="utf-8", errors="replace")
+                                "--out", str(out), "--url", url, "--yes"], capture_output=True, text=True, encoding="utf-8", errors="replace")
             print(r.stdout.strip())
             inspect_outputs(out, allow_stub)
         finally:

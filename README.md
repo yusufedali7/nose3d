@@ -10,3 +10,23 @@ Fotoğraftan 3D burun simülasyonu — Marmara Bölgesi Yapay Zekâ Hackathonu (
 - Kurulum, donanım, lisanslar, mimari: [docs/README_draft.md](docs/README_draft.md)
 - API ve veri sözleşmeleri: [contracts/](contracts/)
 - Ajan kuralları: [CLAUDE.md](CLAUDE.md) / [AGENTS.md](AGENTS.md)
+
+## 12:30 test çalıştırması (komutlar)
+
+Desktop'ta (RTX), repo kökünden; backend kendi terminalinde açık olmalı (`http://localhost:8000`):
+
+```bash
+# 0) Prova (kayıt denemesi): data/dev/p01 … p04, her kişi için başlangıç/bitiş saati yazılır
+backend/.venv/Scripts/python scripts/run_test_set.py --dry-run
+
+# 1) Gizli set geldiğinde: önce KİŞİ 1 (zorunlu, 10 dk sınırı), sonra 2 ve 3 — tek komut sırayla çalıştırır
+backend/.venv/Scripts/python scripts/run_test_set.py <gizli_set_klasörü>
+
+# Yalnızca bir kişi / eşleme sorusunu atlamak
+backend/.venv/Scripts/python scripts/run_test_set.py <gizli_set_klasörü> --person <ad> --yes
+```
+
+- Dosya adları Türkçe/İngilizce olabilir (ön/front, sağ/right, sol/left, 45/çapraz, 90/profil; jpg/png/heic, mp4/mov). Görünüm eksik ya da belirsizse eşleme yazdırılır ve e/h sorulur.
+- Çıktı: `outputs/testrun/<kişi>/` → `head.glb`, `changes.json`, `nose_regions.json`, `response.json`, `timing.json`; özet `outputs/testrun/timing.csv` (git'e girmez). Yüklemeden önce bu klasörü kontrol et.
+- API'ye ulaşılamazsa araç işlem hattını kendi sürecinde çalıştırır ve bunu büyük harflerle yazar.
+- Ayrıntı: [scripts/README.md](scripts/README.md)
