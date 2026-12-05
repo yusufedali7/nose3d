@@ -67,10 +67,10 @@ export function DimensionSvg({
     <svg className="dimension-overlay" aria-hidden="true">
       <defs>
         <marker id={arrowRed} viewBox="0 0 10 10" refX="10" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
-          <path d="M0 1.5 L10 5 L0 8.5 Z" fill="#c2361f" />
+          <path d="M0 1.5 L10 5 L0 8.5 Z" fill="#ef5b3f" />
         </marker>
         <marker id={arrowInk} viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
-          <path d="M0 1.5 L10 5 L0 8.5 Z" fill="#1e1e1e" />
+          <path d="M0 1.5 L10 5 L0 8.5 Z" fill="#e9ebee" />
         </marker>
       </defs>
       {values.lengthMm !== null && (
@@ -132,6 +132,9 @@ export function DimensionProjector({
     placeDimension(el.length, el.lengthExt, el.lengthLine, el.lengthLabel, nasion, tip, (n, mid) => dot(n, sub(mid, center)) > 0, 22)
     placeDimension(el.width, el.widthExt, el.widthLine, el.widthLabel, alareL, alareR, (n) => n[1] > 0, 16)
     placeAngle(el, tip, nasion, subnasale, tipAngleDegrees(landmarks))
+    keepInside(el.lengthLabel, size.width)
+    keepInside(el.widthLabel, size.width)
+    keepInside(el.angleLabel, size.width)
   })
   return null
 }
@@ -217,4 +220,21 @@ function placeAngle(el: DimensionElements, tip: Pt | null, nasion: Pt | null, su
   angleLabel.setAttribute('y', (labelAt[1] + 4).toFixed(1))
   angleLabel.setAttribute('text-anchor', bisector[0] > 0.3 ? 'end' : bisector[0] < -0.3 ? 'start' : 'middle')
   angle.style.display = ''
+}
+
+/** Etiket alanın kenarından taşarsa içeri yaslanır (dar alanlar: yan yana, tablet). */
+function keepInside(label: SVGTextElement | null | undefined, width: number) {
+  if (!label || label.parentElement?.style.display === 'none') return
+  const x = Number(label.getAttribute('x'))
+  const anchor = label.getAttribute('text-anchor')
+  const textWidth = label.getComputedTextLength?.() ?? 60
+  const margin = 6
+  const left = anchor === 'start' ? x : anchor === 'end' ? x - textWidth : x - textWidth / 2
+  if (left + textWidth > width - margin) {
+    label.setAttribute('text-anchor', 'end')
+    label.setAttribute('x', (width - margin).toFixed(1))
+  } else if (left < margin) {
+    label.setAttribute('text-anchor', 'start')
+    label.setAttribute('x', String(margin))
+  }
 }

@@ -129,9 +129,10 @@
   padding: 0;
   place-items: center;
   border: 1px solid var(--red);
-  border-radius: 0;
+  border-radius: var(--radius-sm);
   color: var(--red);
-  background: var(--paper);
+  background: var(--paper-deep);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 40%);
   cursor: ew-resize;
   touch-action: none;
   transform: translate(-50%, -50%);
@@ -139,7 +140,7 @@
 
 .wipe-handle:hover,
 .wipe-handle:active {
-  color: var(--paper);
+  color: var(--on-red);
   background: var(--red);
 }
 

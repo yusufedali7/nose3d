@@ -66,8 +66,11 @@ function CameraPreset({
   noseTarget?: [number, number, number] | null
 }) {
   const camera = useThree((state) => state.camera)
+  // Dar/dik alanlarda (yan yana, tablet, telefon) kafa yatayda da sığsın: kamera en-boy oranına göre geri çekilir.
+  const aspect = useThree((state) => state.size.width / Math.max(1, state.size.height))
+  const fit = aspect < 0.95 ? Math.min(2.2, 0.95 / aspect) : 1
   const [tx, ty, tz] = view === 'bottom' && noseTarget ? noseTarget : ORIGIN
-  const [x, y, z] = VIEW_CAMERAS[view]
+  const [x, y, z] = VIEW_CAMERAS[view].map((value) => value * fit) as [number, number, number]
 
   useEffect(() => {
     camera.position.set(tx + x, ty + y, tz + z)

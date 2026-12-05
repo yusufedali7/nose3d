@@ -263,7 +263,7 @@ function FieldCard({ field, file, disabled, issues, checkStatus, onSelect }: Fie
   }
 
   return (
-    <section className={`upload-card${isDragging ? ' is-dragging' : ''}`}>
+    <section className={`upload-card${field.required ? '' : ' is-optional'}${isDragging ? ' is-dragging' : ''}`}>
       <header className="upload-card-header">
         {field.view && <PoseIcon view={field.view} />}
         <div>

@@ -79,7 +79,6 @@ function ToolControl({
   selected,
   onSelect,
   onChange,
-  onFocusView,
 }: {
   tool: NoseTool
   number: number
@@ -88,7 +87,6 @@ function ToolControl({
   selected: boolean
   onSelect: (tool: NoseTool) => void
   onChange: (tool: NoseTool, value: number) => void
-  onFocusView: (view: NoseTool['view']) => void
 }) {
   const noAffectedVertices = tool.vertices.length === 0
   const isDisabled = disabled || noAffectedVertices
@@ -97,7 +95,7 @@ function ToolControl({
   return (
     <div className={`tool-control${isDisabled ? ' is-disabled' : ''}${selected ? ' is-selected' : ''}`}>
       <div className="tool-control-heading">
-        <label htmlFor={`tool-${tool.id}`}>
+        <label htmlFor={`tool-${tool.id}`} title={`Görünüm: ${VIEW_LABELS[tool.view]}`}>
           <span className="tool-number">{String(number).padStart(2, '0')}</span>
           {tool.label_tr}
         </label>
@@ -118,20 +116,7 @@ function ToolControl({
         />
         <Ruler min={tool.min} max={tool.max} />
       </div>
-      <div className="tool-control-footer">
-        {noAffectedVertices ? <span>Bu araç için etki alanı sunucudan gelmedi.</span> : <span />}
-        <button
-          type="button"
-          className="tool-view-button"
-          title={`${VIEW_LABELS[tool.view]} görünümüne geç`}
-          onClick={() => {
-            onSelect(tool)
-            onFocusView(tool.view)
-          }}
-        >
-          Görünüm · {VIEW_LABELS[tool.view]}
-        </button>
-      </div>
+      {noAffectedVertices && <p className="tool-control-note">Bu araç için etki alanı sunucudan gelmedi.</p>}
     </div>
   )
 }
@@ -142,6 +127,12 @@ export default function ToolPanel({ regions, values, canEdit, onChange, onFocusV
   const coreTools = CORE_TOOL_IDS.flatMap((id) => tools.filter((tool) => tool.id === id))
   const coreIds = new Set(CORE_TOOL_IDS)
   const extraTools = tools.filter((tool) => !coreIds.has(tool.id))
+  // Araç seçilince kamera o aracın referans görünümüne geçer (yalnızca seçim değişince).
+  const selectTool = (tool: NoseTool) => {
+    if (tool.id === selectedId) return
+    setSelectedId(tool.id)
+    onFocusView(tool.view)
+  }
   const numbers = new Map([...coreTools, ...extraTools].map((tool, index) => [tool.id, index + 1]))
 
   const heading = (
@@ -173,9 +164,8 @@ export default function ToolPanel({ regions, values, canEdit, onChange, onFocusV
       value={values[tool.id] ?? tool.default}
       disabled={!canEdit}
       selected={selectedId === tool.id}
-      onSelect={(next) => setSelectedId(next.id)}
+      onSelect={selectTool}
       onChange={onChange}
-      onFocusView={onFocusView}
     />
   )
 
@@ -192,7 +182,7 @@ export default function ToolPanel({ regions, values, canEdit, onChange, onFocusV
         {coreTools.length === 0 ? <p className="panel-muted">Temel araç tanımı bulunamadı.</p> : coreTools.map(renderTool)}
       </div>
       {extraTools.length > 0 && (
-        <details className="extra-tools" open>
+        <details className="extra-tools">
           <summary>Ek araçlar <span>{extraTools.length}</span></summary>
           <div className="tool-group">{extraTools.map(renderTool)}</div>
         </details>

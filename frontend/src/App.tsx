@@ -76,8 +76,11 @@ function formatNumber(value: number): string {
   return new Intl.NumberFormat('tr-TR').format(value)
 }
 
+/** Araç panelindeki biçimle aynı: "−2,0 mm", "+4,0°", "40 %". */
 function formatToolValue(tool: NoseTool, value: number): string {
-  return `${new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 }).format(value)} ${displayToolUnit(tool.unit)}`
+  const body = Math.abs(value).toFixed(tool.unit === '%' ? 0 : 1).replace('.', ',')
+  const sign = value < 0 ? '−' : value > 0 ? '+' : ''
+  return tool.unit === 'deg' ? `${sign}${body}°` : `${sign}${body} ${displayToolUnit(tool.unit)}`
 }
 
 function App() {
@@ -262,17 +265,35 @@ function App() {
         <div className="brand">
           <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
             <path d="M12 4 C12 9 13 12 15 15 C17 18 21 21 21 23 C21 25 18 25 16 24.5 M16 24.5 C16 26 15 27 13 28" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M3 16 H29" stroke="#c2361f" strokeWidth="0.8" />
+            <path d="M3 16 H29" stroke="var(--red)" strokeWidth="1" />
           </svg>
           <span className="brand-name">nose3d</span>
-          <span className="brand-divider" />
           <span className="brand-caption">3D burun simülasyonu</span>
         </div>
         {model && (
+          <nav className="workspace-tabs" aria-label="Çalışma görünümü">
+            <button type="button" className={workspaceMode === 'edit' ? 'is-active' : ''} onClick={() => setWorkspaceMode('edit')}>Düzenle</button>
+            <button type="button" className={workspaceMode === 'side' ? 'is-active' : ''} onClick={() => setWorkspaceMode('side')}>Yan yana</button>
+            <button type="button" className={workspaceMode === 'wipe' ? 'is-active' : ''} onClick={() => setWorkspaceMode('wipe')}>Perde</button>
+          </nav>
+        )}
+        {model && (
           <div className="header-actions">
-            <span className="model-id">Model · <span className="num">{model.model_id}</span></span>
-            <button type="button" className="header-action" onClick={exportJson}>JSON indir</button>
-            <button type="button" className="header-action" onClick={() => void exportGlb()}>GLB indir</button>
+            <div className="workspace-summary">
+              <span className="ready-dot" />
+              <span className="model-id">Model hazır · <span className="num">{formatNumber(model.elapsed_ms)} ms</span></span>
+              <details>
+                <summary>Adımlar</summary>
+                <ul>
+                  <li>Model: <span className="num">{model.model_id}</span></li>
+                  {Object.entries(model.steps_ms).map(([step, duration]) => (
+                    <li key={step}>{STEP_LABELS[step] ?? step}: <span className="num">{formatNumber(duration)} ms</span></li>
+                  ))}
+                </ul>
+              </details>
+            </div>
+            <button type="button" className="header-action" onClick={exportJson}>JSON</button>
+            <button type="button" className="header-action" onClick={() => void exportGlb()}>GLB</button>
             <button type="button" className="header-action header-action-accent" onClick={exportPdf}>Pafta PDF</button>
             <button type="button" className="new-model-button" onClick={startNewModel}>Yeni model</button>
           </div>
@@ -284,27 +305,6 @@ function App() {
           <UploadScreen onModelReady={onModelReady} />
         ) : (
           <section className="workspace">
-            <div className="workspace-topbar">
-              <nav className="workspace-tabs" aria-label="Çalışma görünümü">
-                <button type="button" className={workspaceMode === 'edit' ? 'is-active' : ''} onClick={() => setWorkspaceMode('edit')}>Düzenle</button>
-                <button type="button" className={workspaceMode === 'side' ? 'is-active' : ''} onClick={() => setWorkspaceMode('side')}>Yan yana</button>
-                <button type="button" className={workspaceMode === 'wipe' ? 'is-active' : ''} onClick={() => setWorkspaceMode('wipe')}>Perde</button>
-              </nav>
-              <div className="workspace-summary">
-                <span className="ready-dot" />
-                <strong>Model hazır</strong>
-                <span>Sunucu süresi · <span className="num">{formatNumber(model.elapsed_ms)} ms</span></span>
-                <details>
-                  <summary>İşlem adımları</summary>
-                  <ul>
-                    {Object.entries(model.steps_ms).map(([step, duration]) => (
-                      <li key={step}>{STEP_LABELS[step] ?? step}: <span className="num">{formatNumber(duration)} ms</span></li>
-                    ))}
-                  </ul>
-                </details>
-              </div>
-            </div>
-
             <div className="workspace-layout">
               <div className="workspace-main">
                 <div className="viewport-toolbar">
