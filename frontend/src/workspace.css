@@ -233,7 +233,17 @@
 .view-switcher button {
   min-height: 42px;
   padding: 0 10px;
-  font-size: 12px;
+  font-size: 11.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.view-switcher button + button::before {
+  position: absolute;
+  left: -3px;
+  color: var(--rule-soft);
+  content: '·';
+  pointer-events: none;
 }
 
 .display-options {
@@ -257,13 +267,79 @@
   accent-color: var(--red);
 }
 
-/* 3D alan: tuval saydam, arkada milimetrik kâğıt görünür */
+/* 3D alan: düz, nötr açık gri zemin (tuval saydam) */
 .workspace-stage {
   position: relative;
   min-height: 280px;
   flex: 1;
   overflow: hidden;
-  background: var(--graph-paper);
+  background: var(--model-ground);
+}
+
+/* Şekil etiketi: atlas sayfasındaki figür altyazısı gibi */
+.figure-label {
+  position: absolute;
+  z-index: 2;
+  top: 16px;
+  left: 18px;
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-style: italic;
+  pointer-events: none;
+}
+
+.figure-label b {
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+/* Ölçü katmanı (SVG): ince kırmızı ölçü çizgileri, oklar, monospace etiketler */
+.dimension-overlay {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.dim {
+  fill: none;
+}
+
+.dim-red {
+  stroke: var(--red);
+  color: var(--red);
+}
+
+.dim-ink {
+  stroke: var(--ink);
+  color: var(--ink);
+}
+
+.dim-line {
+  stroke-width: 1;
+}
+
+.dim-ext {
+  stroke-width: 0.75;
+  opacity: 0.85;
+}
+
+.dim-label {
+  fill: currentColor;
+  stroke: var(--model-ground);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  dominant-baseline: middle;
 }
 
 .viewer-root {
@@ -282,7 +358,6 @@
 .viewer-placeholder-label,
 .mock-preview-note,
 .viewer-loading,
-.viewer-measurements span,
 .difference-legend {
   border: 1px solid var(--rule);
   border-radius: 0;
@@ -342,27 +417,6 @@
   border: 0;
   background: var(--paper);
   text-align: center;
-}
-
-.viewer-measurements {
-  position: absolute;
-  z-index: 2;
-  top: 14px;
-  left: 14px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  pointer-events: none;
-}
-
-.viewer-measurements span {
-  padding: 4px 8px;
-}
-
-.viewer-measurements .num {
-  padding: 0;
-  border: 0;
-  background: transparent;
 }
 
 .difference-legend {

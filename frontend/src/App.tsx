@@ -23,6 +23,14 @@ const VIEW_TITLES: Record<NoseView, string> = {
   left90: 'Sol profil',
   bottom: 'Alt',
 }
+const FIGURE_TITLES: Record<NoseView, string> = {
+  front: 'Ön (0°)',
+  right45: 'Sağ çapraz (+45°)',
+  right90: 'Sağ profil (+90°)',
+  left45: 'Sol çapraz (−45°)',
+  left90: 'Sol profil (−90°)',
+  bottom: 'Alt görünüm',
+}
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/+$/, '')
 const MOCK_MODE = import.meta.env.VITE_USE_MOCK === '1'
@@ -81,7 +89,7 @@ function App() {
   const [toolValues, setToolValues] = useState<Record<string, number>>({})
   const [history, setHistory] = useState<ChangeEntry[]>([])
   const [undoStack, setUndoStack] = useState<Record<string, number>[]>([])
-  const [showMeasurements, setShowMeasurements] = useState(false)
+  const [showMeasurements, setShowMeasurements] = useState(true)
   const [showDifference, setShowDifference] = useState(false)
   const [canEdit, setCanEdit] = useState(false)
   const [viewerIssue, setViewerIssue] = useState('')
@@ -138,7 +146,7 @@ function App() {
     setCanEdit(false)
     setWorkspaceMode('edit')
     setView('front')
-    setShowMeasurements(false)
+    setShowMeasurements(true)
     setShowDifference(false)
     setExportMessage('')
     setHistory([])
@@ -353,6 +361,11 @@ function App() {
                       viewerRef={viewerRef}
                       onCapability={onCapability}
                     />
+                  )}
+                  {workspaceMode === 'edit' && (
+                    <p className="figure-label">
+                      <b>Şekil {NOSE_VIEWS.findIndex((preset) => preset.id === view) + 1}</b> — {FIGURE_TITLES[view]}
+                    </p>
                   )}
                   {MOCK_MODE && <span className="mock-preview-note">Mock mod · örnek şekil kullanılıyor</span>}
                 </div>

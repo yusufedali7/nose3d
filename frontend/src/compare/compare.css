@@ -13,7 +13,7 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--graph-paper);
+  background: var(--model-ground);
 }
 
 .compare-viewport > .viewer-root {
@@ -55,7 +55,7 @@
   height: 100%;
   min-height: 360px;
   overflow: hidden;
-  background: var(--graph-paper);
+  background: var(--model-ground);
 }
 
 .compare-layer {

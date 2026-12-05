@@ -66,17 +66,99 @@
 }
 
 .tool-control-heading label {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
   font-size: 14px;
   font-weight: 600;
+  cursor: pointer;
+}
+
+/* Araç numarası: 01, 02 … seçili araçta kırmızı */
+.tool-number {
+  min-width: 18px;
+  color: var(--pencil);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.tool-control.is-selected .tool-number {
+  color: var(--red);
+  font-weight: 700;
+}
+
+.tool-control.is-selected .tool-control-heading label {
+  color: var(--ink);
 }
 
 .tool-value {
-  color: var(--red);
+  color: var(--ink);
   font-family: var(--font-mono);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   white-space: nowrap;
+}
+
+.tool-value.is-changed {
+  color: var(--red);
+}
+
+/* Cetvel kaydırıcı: kaydırıcı çizgisi cetvelin üst kenarıdır, çentikler aşağı sarkar */
+.ruler-slider {
+  position: relative;
+  padding-bottom: 2px;
+}
+
+.ruler-slider input[type='range'] {
+  position: relative;
+  z-index: 1;
+  display: block;
+}
+
+.ruler {
+  position: relative;
+  height: 22px;
+  margin-top: -11px;
+  pointer-events: none;
+}
+
+.ruler-tick {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 4px;
+  background: var(--rule);
+  transform: translateX(-0.5px);
+}
+
+.ruler-tick.is-major {
+  height: 8px;
+}
+
+.ruler-label {
+  position: absolute;
+  top: 9px;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  line-height: 1;
+  transform: translateX(-50%);
+}
+
+.ruler-label.is-end {
+  color: var(--pencil);
+  opacity: 0.8;
+}
+
+.ruler-zero {
+  position: absolute;
+  top: -7px;
+  width: 1px;
+  height: 15px;
+  background: var(--red);
+  transform: translateX(-0.5px);
 }
 
 /* Kaydırıcı: ince mürekkep çizgisi üzerinde kare kalem ucu */
@@ -144,7 +226,7 @@
 }
 
 .tool-control-footer > span {
-  max-width: 58%;
+  max-width: 62%;
 }
 
 .tool-control.is-disabled {

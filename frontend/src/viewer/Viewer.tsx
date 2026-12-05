@@ -1,10 +1,12 @@
 import { Component, Suspense, forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { MutableRefObject, ReactNode } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
-import { Center, Line, OrbitControls, useGLTF } from '@react-three/drei'
+import { Center, OrbitControls, useGLTF } from '@react-three/drei'
 import { Mesh, NoToneMapping, Vector3 } from 'three'
 import type { Object3D } from 'three'
 import { createSceneEdit } from '../tools/deform'
+import { DimensionProjector, DimensionSvg, tipAngleDegrees } from './DimensionOverlay'
+import type { DimensionElements } from './DimensionOverlay'
 import type { NoseRegions, NoseView } from '../tools/types'
 
 export interface ViewerHandle {
@@ -29,6 +31,7 @@ interface ViewerStatus {
   issue: string
   lengthMm: number | null
   widthMm: number | null
+  tipAngleDeg: number | null
   maxDisplacementMm: number
 }
 
@@ -82,6 +85,7 @@ function ViewerContents({
   showMeasurements,
   showDifference,
   sceneRef,
+  dimensionElements,
   onCapability,
   onStatus,
 }: {
@@ -93,9 +97,11 @@ function ViewerContents({
   showMeasurements: boolean
   showDifference: boolean
   sceneRef: { current: Object3D | null }
+  dimensionElements: MutableRefObject<DimensionElements>
   onCapability?: (canEdit: boolean, issue: string) => void
   onStatus: (status: ViewerStatus) => void
 }) {
+  const groupRef = useRef<Object3D | null>(null)
   const { scene: source } = useGLTF(modelUrl)
   const edit = useMemo(
     () => createSceneEdit(source, regions, values, showDifference),
@@ -114,6 +120,7 @@ function ViewerContents({
       issue: edit.issue,
       lengthMm: measureMillimeters(edit.landmarks, 'nasion', 'pronasale'),
       widthMm: measureMillimeters(edit.landmarks, 'alare_l', 'alare_r'),
+      tipAngleDeg: tipAngleDegrees(edit.landmarks),
       maxDisplacementMm: edit.maxDisplacementMm,
     })
     return () => {
@@ -142,8 +149,6 @@ function ViewerContents({
       : null),
     [pronasale, boxCenter],
   )
-  const lengthLine = getLine(edit.landmarks, 'nasion', 'pronasale')
-  const widthLine = getLine(edit.landmarks, 'alare_l', 'alare_r')
   return (
     <>
       <CameraPreset view={view} enabled={controlsEnabled} noseTarget={noseTarget} />
@@ -152,12 +157,13 @@ function ViewerContents({
         cacheKey={source}
         onCentered={handleCentered}
       >
-        <group>
+        <group ref={groupRef}>
           <primitive object={edit.scene} dispose={null} />
-          {showMeasurements && lengthLine && <Line points={lengthLine} color="#c2361f" lineWidth={1.5} />}
-          {showMeasurements && widthLine && <Line points={widthLine} color="#1e1e1e" lineWidth={1.5} dashed dashSize={0.002} gapSize={0.0015} />}
         </group>
       </Center>
+      {showMeasurements && (
+        <DimensionProjector landmarks={edit.landmarks} groupRef={groupRef} elements={dimensionElements} />
+      )}
     </>
   )
 }
@@ -236,8 +242,10 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
     issue: '',
     lengthMm: null,
     widthMm: null,
+    tipAngleDeg: null,
     maxDisplacementMm: 0,
   })
+  const dimensionElements = useRef<DimensionElements>({})
 
   useImperativeHandle(ref, () => ({
     getScene: () => sceneRef.current,
@@ -274,6 +282,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
                 showMeasurements={showMeasurements}
                 showDifference={showDifference}
                 sceneRef={sceneRef}
+                dimensionElements={dimensionElements}
                 onCapability={onCapability}
                 onStatus={setStatus}
               />
@@ -285,11 +294,11 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
           <div className="viewer-loading" role="status">3D model yükleniyor…</div>
         )}
         {!placeholder && status.issue && <div className="viewer-capability" role="status">{status.issue}</div>}
-        {showMeasurements && (status.lengthMm !== null || status.widthMm !== null) && (
-          <div className="viewer-measurements">
-            {status.lengthMm !== null && <span>Burun uzunluğu · <span className="num">{formatMm(status.lengthMm)}</span></span>}
-            {status.widthMm !== null && <span>Kanat genişliği · <span className="num">{formatMm(status.widthMm)}</span></span>}
-          </div>
+        {showMeasurements && !placeholder && status.loaded && (
+          <DimensionSvg
+            values={{ lengthMm: status.lengthMm, tipAngleDeg: status.tipAngleDeg, widthMm: status.widthMm }}
+            elements={dimensionElements}
+          />
         )}
         {showDifference && status.maxDisplacementMm > 0 && (
           <div className="difference-legend">
