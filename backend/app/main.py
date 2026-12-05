@@ -257,6 +257,12 @@ async def reconstruct(
                 est = _attempt("scale.estimate_scale", warnings, scale.estimate_scale, lms["front"], float(np.linalg.norm(np.subtract(*eyes))))
                 if est is not None:
                     vertices = scale.apply_scale(vertices, est.scale)
+                    # Ölçek orijin (göz ortası) etrafında: aynı görüntü için kamera ötelemesi de ölçeklenmeli,
+                    # yoksa doku izdüşümü kayar. fit de güncellenir ki nose_refine ölçekli mesh'i görsün.
+                    fit.vertices = vertices
+                    fit.eye_centers = np.asarray(eyes) * est.scale
+                    for cam in fit.cameras.values():
+                        cam.t = np.asarray(cam.t, dtype=np.float64) * est.scale
                     log.info("ölçek=%.4f kaynak=%s IPD=%.1f mm", est.scale, est.source, est.target_ipd_m * 1000)
             else:
                 warnings.append("STUB: metrik ölçek atlandı (eye_centers yok)")

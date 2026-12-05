@@ -72,14 +72,14 @@ def test_reconstruct_real_path_with_fake_flame(client, monkeypatch):
     eyes = np.array([[-0.0325, 0.0, 0.09], [0.0325, 0.0, 0.09]])  # mesh IPD 65 mm
     fake_fit = SimpleNamespace(vertices=v, cameras={"front": front_camera()}, eye_centers=eyes)
     monkeypatch.setattr(main.fit_mod, "fit_multiview", lambda fl, lms, sizes: fake_fit)
-    # nose_refine ve nose_regions hâlâ NotImplementedError → STUB uyarısı, çökme yok
+    # nose_refine: profil görünümü yok → fit değişmeden döner (uyarı yok); nose_regions hâlâ STUB
 
     r = client.post("/reconstruct", files=files(jpg(gradient_image())))
     assert r.status_code == 200, r.text
     body = r.json()
     w = " | ".join(body["warnings"])
     assert "fit" not in w and "doku" not in w and "HATA" not in w
-    assert "STUB: nose_refine.refine_nose" in w and "STUB: nose_regions.build_nose_regions" in w
+    assert "nose_refine" not in w and "STUB: nose_regions.build_nose_regions" in w
 
     out = main.OUTPUTS_DIR / body["model_id"]
     mesh = trimesh.load(out / "head.glb", process=False, force="mesh")
