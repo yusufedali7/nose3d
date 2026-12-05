@@ -1,12 +1,12 @@
-/* Yükleme ekranı: masaüstünde ekrana sığar (geniş ekranda 6 kart tek satır), düğme hep görünür */
+/* Yükleme ekranı: hero — ortada büyük serif başlık, altında yüzen fotoğraf kartları, ortada düğme */
 .upload-screen {
   display: flex;
-  width: min(1480px, 100%);
+  width: min(1440px, 100%);
   height: 100%;
   min-height: 0;
   flex-direction: column;
   margin: 0 auto;
-  padding: 14px 24px 0;
+  padding: 0 28px;
   overflow: auto;
 }
 
@@ -20,20 +20,37 @@
 .upload-intro {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin: 4px 0 20px;
+  align-items: center;
+  gap: 12px;
+  margin: 0 auto clamp(16px, 3vh, 36px);
+  text-align: center;
 }
 
-.upload-intro h2 {
+.upload-eyebrow {
+  padding: 5px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  color: var(--accent-strong);
+  background: var(--glass);
+  box-shadow: var(--shadow-sm);
+  font-size: 12.5px;
+  font-weight: 600;
+  backdrop-filter: var(--blur);
+}
+
+.upload-intro h1 {
   margin: 0;
-  font-size: clamp(30px, 3.6vw, 46px);
-  line-height: 1.05;
+  font-size: clamp(38px, min(6.4vw, 9.5vh), 88px);
+  line-height: 0.98;
+  letter-spacing: -0.03em;
 }
 
 .upload-intro p {
+  max-width: 620px;
   margin: 0;
   color: var(--pencil);
-  font-size: 15px;
+  font-size: clamp(14px, 1.2vw, 17px);
+  line-height: 1.55;
 }
 
 .upload-grid {
@@ -49,16 +66,21 @@
   flex-direction: column;
   gap: 12px;
   padding: 14px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
-  background: var(--paper);
+  background: var(--glass);
   box-shadow: var(--shadow);
-  transition: border-color 150ms ease, background 150ms ease;
+  backdrop-filter: var(--blur);
+  transition: border-color 150ms ease, background 150ms ease, transform 200ms ease;
+}
+
+.upload-card:hover {
+  transform: translateY(-2px);
 }
 
 .upload-card.is-optional {
-  background: rgb(249 246 241 / 55%);
-  box-shadow: none;
+  background: rgb(250 247 242 / 38%);
+  box-shadow: var(--shadow-sm);
 }
 
 .upload-card.is-dragging {
@@ -130,7 +152,7 @@
 
 .upload-dropzone {
   display: flex;
-  min-height: clamp(130px, 36vh, 360px);
+  min-height: clamp(96px, calc(100dvh - 600px), 300px);
   flex: 1;
   flex-direction: column;
   align-items: center;
@@ -139,7 +161,7 @@
   padding: 10px;
   border: 1.5px dashed var(--rule-strong);
   border-radius: var(--radius);
-  background: rgb(238 232 223 / 45%);
+  background: rgb(255 255 255 / 30%);
   text-align: center;
 }
 
@@ -247,14 +269,46 @@
   position: sticky;
   bottom: 16px;
   z-index: 3;
-  align-self: flex-end;
-  min-width: 240px;
-  min-height: 52px;
-  margin: 18px 0;
-  padding: 0 26px;
-  border-radius: 16px;
+  align-self: center;
+  min-width: 260px;
+  min-height: 56px;
+  margin: clamp(16px, 3vh, 32px) 0 clamp(12px, 2vh, 22px);
+  padding: 0 32px;
+  border-radius: 999px;
   font-size: 16px;
-  box-shadow: 0 10px 28px rgb(20 146 189 / 28%);
+  box-shadow: 0 12px 32px rgb(20 146 189 / 30%);
+}
+
+/* Özellik satırı: ince dikey çizgilerle ayrılmış üç bilgi */
+.upload-facts {
+  display: flex;
+  justify-content: center;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.upload-facts li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 0 clamp(16px, 3vw, 40px);
+}
+
+.upload-facts li + li {
+  border-left: 1px solid var(--rule-strong);
+}
+
+.upload-facts strong {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 400;
+}
+
+.upload-facts span {
+  color: var(--pencil);
+  font-size: 12px;
 }
 
 .upload-error,
@@ -413,7 +467,16 @@
 
 @media (max-width: 760px) {
   .upload-screen {
-    padding: 14px 10px 0;
+    padding: 0 12px;
+  }
+
+  .upload-facts li {
+    padding: 0 10px;
+    text-align: center;
+  }
+
+  .upload-facts strong {
+    font-size: 16px;
   }
 
   .upload-card {

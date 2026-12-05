@@ -1,24 +1,31 @@
 /*
- * Görsel dil: yumuşak klinik. Sıcak krem zemin, açık kartlar, yumuşak gölge ve yuvarlak köşeler,
- * zarif serif başlıklar; tek vurgu sakin camgöbeği-mavi. Kırmızı yalnızca uyarı ve fark haritası.
- * Tüm sayılar monospace. Fontlar sistemden (CDN yok).
- * Düzen: masaüstünde ekran yüksekliğine sığar (sayfa kaymaz); dar ekranda alt alta dizilir.
+ * Görsel dil: yumuşak, çerçevesiz klinik. Tüm ekranı kaplayan sıcak degrade zemin; model ve içerik
+ * kutuya konmaz, kontroller üstünde yüzen yarı saydam kartlardır. Büyük serif başlıklar, yuvarlak
+ * düğmeler; tek vurgu sakin camgöbeği-mavi. Kırmızı yalnızca uyarı ve fark haritası. Sayılar monospace.
+ * Fontlar sistemden (CDN yok). Masaüstünde sayfa kaymaz; dar ekranda alt alta dizilir.
  * Not: paper = kart yüzeyi, ink = metin, rule = çizgi, pencil = ikincil metin.
  */
 :root {
   color-scheme: light;
 
-  --bg: #eee8df;
-  --paper: #f9f6f1;
+  --bg: #ece4d9;
+  --stage-bg:
+    radial-gradient(120% 90% at 18% 0%, #f8f2ea 0%, rgb(248 242 234 / 0%) 55%),
+    radial-gradient(90% 80% at 100% 100%, #dccfbe 0%, rgb(220 207 190 / 0%) 60%),
+    linear-gradient(180deg, #efe7dc 0%, #e4d9cb 100%);
+  --paper: #faf7f2;
   --paper-deep: #f1ebe3;
   --paper-hover: #ebe4da;
-  --ink: #23272b;
-  --pencil: #6d6861;
-  --rule: rgb(35 39 43 / 9%);
-  --rule-strong: rgb(35 39 43 / 17%);
-  --rule-soft: rgb(35 39 43 / 7%);
-  --model-ground: #e5ded4;
-  --overlay: rgb(249 246 241 / 85%);
+  --glass: rgb(250 247 242 / 72%);
+  --glass-strong: rgb(250 247 242 / 88%);
+  --glass-border: rgb(255 255 255 / 65%);
+  --ink: #202427;
+  --pencil: #6a655e;
+  --rule: rgb(32 36 39 / 9%);
+  --rule-strong: rgb(32 36 39 / 17%);
+  --rule-soft: rgb(32 36 39 / 7%);
+  --model-ground: #ebe3d8;
+  --overlay: rgb(250 247 242 / 78%);
 
   --accent: #1492bd;
   --accent-strong: #0e7ca2;
@@ -40,9 +47,10 @@
 
   --radius: 14px;
   --radius-sm: 10px;
-  --radius-lg: 20px;
+  --radius-lg: 24px;
   --shadow-sm: 0 1px 2px rgb(60 45 30 / 6%);
-  --shadow: 0 1px 2px rgb(60 45 30 / 5%), 0 12px 32px rgb(60 45 30 / 7%);
+  --shadow: 0 1px 2px rgb(60 45 30 / 5%), 0 18px 48px rgb(60 45 30 / 10%);
+  --blur: blur(22px) saturate(1.15);
   --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
   --font-display: 'Sitka Display', 'Sitka Heading', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
   --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace;
@@ -52,6 +60,7 @@
   background: var(--bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
 }
 
 * {
@@ -82,10 +91,9 @@ h2,
 h3 {
   font-family: var(--font-display);
   font-weight: 400;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
 }
 
-/* Tüm sayılar (mm, derece, süre) sabit genişlikli */
 .num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -112,23 +120,24 @@ h3 {
   background: transparent;
 }
 
-/* Masaüstü: uygulama tam ekran yüksekliğinde, yalnızca iç paneller kayar */
+/* Tüm uygulama tek bir degrade zeminde; başlık şeffaf, içeriğin üstünde */
 .app {
+  position: relative;
   display: flex;
   height: 100dvh;
   flex-direction: column;
   overflow: hidden;
-  background: var(--bg);
+  background: var(--stage-bg);
+  background-attachment: fixed;
 }
 
 .app-header {
-  z-index: 5;
+  z-index: 10;
   display: flex;
-  min-height: 64px;
+  min-height: 72px;
   align-items: center;
   gap: 18px;
-  padding: 10px 20px;
-  background: var(--bg);
+  padding: 12px 24px;
 }
 
 .app-main {
@@ -137,83 +146,12 @@ h3 {
 }
 
 .app-footer {
-  z-index: 2;
-  display: flex;
-  min-height: 32px;
-  align-items: stretch;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 0 0 0 20px;
-  border-top: 1px solid var(--rule);
+  padding: 4px 24px 8px;
   color: var(--pencil);
-  background: var(--bg);
-}
-
-.app-footer-note {
-  align-self: center;
-  margin: 4px 0;
   font-size: 11.5px;
+  text-align: center;
 }
 
-/* Antet kutusu: küçük bilgi hücreleri */
-.title-block {
-  display: grid;
-  grid-template-columns: repeat(5, auto);
-  border-left: 1px solid var(--rule);
-  color: var(--ink);
-}
-
-.title-block > div {
-  display: flex;
-  min-width: 0;
-  align-items: baseline;
-  gap: 6px;
-  padding: 0 12px;
-  align-self: center;
-}
-
-.title-block > div + div {
-  height: 100%;
-  border-left: 1px solid var(--rule);
-  align-items: center;
-}
-
-.title-block small {
-  color: var(--pencil);
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.title-block span {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  white-space: nowrap;
-}
-
-.title-block .title-block-name {
-  font-family: var(--font-sans);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-}
-
-.title-block > div:first-child small {
-  display: none;
-}
-
-@media (max-width: 1100px) {
-  .title-block > div:first-child {
-    display: none;
-  }
-
-  .title-block > div:nth-child(2) {
-    border-left: 0;
-  }
-}
-
-/* Dar ekran: sayfa doğal olarak kayar, bölümler alt alta */
 @media (max-width: 820px) {
   .app {
     height: auto;
@@ -221,34 +159,8 @@ h3 {
     overflow: visible;
   }
 
-  .app-footer {
-    flex-direction: column;
-    gap: 0;
-    padding: 0;
-  }
-
-  .app-footer-note {
-    padding: 4px 14px;
-    text-align: center;
-  }
-
-  .title-block {
-    grid-template-columns: repeat(4, 1fr);
-    border-top: 1px solid var(--rule);
-    border-left: 0;
-  }
-
-  .title-block > div {
-    padding: 5px 10px;
-  }
-}
-
-@media (max-width: 480px) {
-  .title-block {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
-  .title-block > div:nth-child(4) {
-    border-left: 0;
+  .app-header {
+    min-height: 60px;
+    padding: 10px 14px;
   }
 }

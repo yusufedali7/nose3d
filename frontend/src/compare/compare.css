@@ -5,6 +5,8 @@
   height: 100%;
   min-height: 360px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 40px var(--edge, 20px) 90px;
 }
 
 .compare-figure {
@@ -14,11 +16,23 @@
   min-height: 0;
   margin: 0;
   grid-template-rows: minmax(0, 1fr) auto;
-  background: var(--model-ground);
+  gap: 10px;
 }
 
-.compare-figure + .compare-figure {
-  border-left: 1px solid var(--rule);
+.compare-figure .figure-label {
+  top: -34px;
+  left: 4px;
+}
+
+/* İki şekil arasında ince dikey ayraç */
+.compare-figure + .compare-figure::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -6px;
+  width: 1px;
+  background: linear-gradient(180deg, transparent, var(--rule-strong) 20%, var(--rule-strong) 80%, transparent);
+  content: '';
 }
 
 .compare-viewport {
@@ -36,10 +50,15 @@
 /* Ölçü tablosu: her iki şeklin altında aynı satırlar */
 .measure-table {
   width: 100%;
-  border-collapse: collapse;
-  border-top: 1px solid var(--rule);
-  background: var(--paper);
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background: var(--glass);
+  box-shadow: var(--shadow-sm);
   font-size: 12px;
+  backdrop-filter: var(--blur);
 }
 
 .measure-table th,
@@ -82,14 +101,14 @@
   height: 100%;
   min-height: 360px;
   overflow: hidden;
-  background: var(--model-ground);
 }
 
 .compare-layer {
   position: absolute;
   inset: 0;
-  /* Tuval saydam: üst katman zeminsiz olursa alttaki model arkadan görünür. */
-  background: var(--model-ground);
+  /* Tuval saydam: üst katman zeminsiz olursa alttaki model arkadan görünür; zemin sayfayla aynı. */
+  background: var(--stage-bg);
+  background-attachment: fixed;
 }
 
 /* Her katman kendi istif bağlamı: alttaki modelin ölçü çizimi üst katmana taşmasın. */
@@ -151,8 +170,11 @@
 }
 
 .compare-wipe-label.is-after {
-  right: 18px;
+  right: var(--edge, 20px);
   left: auto;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 24px;
 }
 
 @media (max-width: 680px) {
@@ -160,11 +182,12 @@
     min-height: 640px;
     grid-template-columns: 1fr;
     grid-template-rows: repeat(2, minmax(300px, 1fr));
+    gap: 44px;
+    padding: 40px var(--edge, 12px) 0;
   }
 
-  .compare-figure + .compare-figure {
-    border-top: 1px solid var(--rule);
-    border-left: 0;
+  .compare-figure + .compare-figure::before {
+    display: none;
   }
 
   .wipe-handle {
