@@ -24,7 +24,7 @@ from pathlib import Path
 
 REQUIRED = ("front", "right45", "left45")
 OPTIONAL = ("right90", "left90", "video")
-IMAGE_EXTS = (".jpg", ".jpeg", ".png")
+IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".heic", ".heif", ".JPG", ".JPEG", ".PNG", ".HEIC")
 VIDEO_EXTS = (".mp4", ".mov")
 STEP_NAMES = ("check", "landmarks", "fit", "nose", "texture", "export")
 
