@@ -1,11 +1,24 @@
+/* ---------- Yan yana: iki şekil, aynı kamera ve ölçek, aralarında ince dikey çizgi ---------- */
 .compare-side-by-side {
   display: grid;
   width: 100%;
   height: 100%;
   min-height: 360px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
-  background: var(--rule);
+}
+
+.compare-figure {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+  background: var(--model-ground);
+}
+
+.compare-figure + .compare-figure {
+  border-left: 1px solid var(--rule);
 }
 
 .compare-viewport {
@@ -13,7 +26,6 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--model-ground);
 }
 
 .compare-viewport > .viewer-root {
@@ -21,34 +33,49 @@
   inset: 0;
 }
 
-/* Öncesi / Sonrası: her zaman görünür, kâğıt üzerinde çerçeveli etiket */
-.compare-label {
-  position: absolute;
-  z-index: 3;
-  top: 14px;
-  left: 14px;
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 4px 10px;
-  border: 1px solid var(--rule);
-  color: var(--ink);
+/* Ölçü tablosu: her iki şeklin altında aynı satırlar */
+.measure-table {
+  width: 100%;
+  border-collapse: collapse;
+  border-top: 1px solid var(--rule);
   background: var(--paper);
-  font-family: var(--font-serif);
-  font-size: 15px;
-  font-weight: 600;
-  pointer-events: none;
+  font-size: 12px;
 }
 
-.compare-label small {
+.measure-table th,
+.measure-table td {
+  padding: 5px 14px;
+  border-bottom: 1px dashed var(--rule-soft);
+  white-space: nowrap;
+}
+
+.measure-table tr:last-child th,
+.measure-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.measure-table th {
+  width: 100%;
   color: var(--pencil);
-  font-family: var(--font-sans);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-weight: 500;
+  text-align: left;
 }
 
+.measure-table td {
+  color: var(--ink);
+  font-size: 13px;
+  text-align: right;
+}
+
+.measure-table .measure-diff {
+  min-width: 84px;
+  padding-left: 4px;
+  color: var(--red);
+  font-size: 11px;
+  text-align: left;
+}
+
+/* ---------- Perde: tek model, kırmızı ince dikey çizgi, kare tutamaç ---------- */
 .compare-wipe {
   position: relative;
   width: 100%;
@@ -61,6 +88,17 @@
 .compare-layer {
   position: absolute;
   inset: 0;
+  /* Tuval saydam: üst katman zeminsiz olursa alttaki model arkadan görünür. */
+  background: var(--model-ground);
+}
+
+/* Her katman kendi istif bağlamı: alttaki modelin ölçü çizimi üst katmana taşmasın. */
+.compare-layer-before {
+  z-index: 0;
+}
+
+.compare-layer-after {
+  z-index: 1;
 }
 
 .compare-layer > .viewer-root {
@@ -68,67 +106,67 @@
   inset: 0;
 }
 
-/* Perde çizgisi: kırmızı kalemle çekilmiş dikey çizgi */
-.wipe-line {
-  position: absolute;
-  z-index: 2;
-  top: 0;
-  bottom: 0;
-  width: 0;
-  border-left: 1px solid var(--red);
-  pointer-events: none;
-}
-
 .compare-wipe .viewer-placeholder-label {
   display: none;
 }
 
-.compare-wipe ~ .mock-preview-note {
-  bottom: 76px;
-}
-
-.compare-wipe .compare-label-before {
-  left: 14px;
-}
-
-.compare-wipe .compare-label-after {
-  right: 14px;
-  left: auto;
-}
-
-.wipe-control {
+.wipe-line {
   position: absolute;
-  z-index: 4;
-  right: 20px;
-  bottom: 20px;
-  left: 20px;
-  display: grid;
-  grid-template-columns: auto minmax(100px, 1fr);
-  align-items: center;
-  gap: 14px;
-  padding: 8px 14px;
-  border: 1px solid var(--rule);
-  background: var(--paper);
+  z-index: 3;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1.5px solid var(--red);
 }
 
-.wipe-control label {
-  color: var(--pencil);
-  font-size: 12px;
-  font-weight: 600;
+.wipe-handle {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid var(--red);
+  border-radius: 0;
+  color: var(--red);
+  background: var(--paper);
+  cursor: ew-resize;
+  touch-action: none;
+  transform: translate(-50%, -50%);
+}
+
+.wipe-handle:hover,
+.wipe-handle:active {
+  color: var(--paper);
+  background: var(--red);
+}
+
+.wipe-handle svg {
+  width: 18px;
+  height: 18px;
+}
+
+.compare-wipe-label.is-after {
+  right: 18px;
+  left: auto;
 }
 
 @media (max-width: 680px) {
   .compare-side-by-side {
-    min-height: 560px;
+    min-height: 640px;
     grid-template-columns: 1fr;
-    grid-template-rows: repeat(2, minmax(260px, 1fr));
+    grid-template-rows: repeat(2, minmax(300px, 1fr));
   }
 
-  .wipe-control {
-    right: 10px;
-    bottom: 10px;
-    left: 10px;
-    grid-template-columns: 1fr;
-    gap: 5px;
+  .compare-figure + .compare-figure {
+    border-top: 1px solid var(--rule);
+    border-left: 0;
+  }
+
+  .wipe-handle {
+    width: 40px;
+    height: 40px;
   }
 }

@@ -6,7 +6,7 @@ import { Mesh, NoToneMapping, Vector3 } from 'three'
 import type { Object3D } from 'three'
 import { createSceneEdit } from '../tools/deform'
 import { DimensionProjector, DimensionSvg, tipAngleDegrees } from './DimensionOverlay'
-import type { DimensionElements } from './DimensionOverlay'
+import type { DimensionElements, DimensionValues } from './DimensionOverlay'
 import type { NoseRegions, NoseView } from '../tools/types'
 
 export interface ViewerHandle {
@@ -24,6 +24,8 @@ interface ViewerProps {
   showMeasurements?: boolean
   showDifference?: boolean
   onCapability?: (canEdit: boolean, issue: string) => void
+  /** Modelden ölçülen değerler (karşılaştırma tablosu için). */
+  onMeasurements?: (values: DimensionValues) => void
 }
 
 interface ViewerStatus {
@@ -232,6 +234,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
     showMeasurements = false,
     showDifference = false,
     onCapability,
+    onMeasurements,
   },
   ref,
 ) {
@@ -246,6 +249,9 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
     maxDisplacementMm: 0,
   })
   const dimensionElements = useRef<DimensionElements>({})
+  useEffect(() => {
+    if (status.loaded) onMeasurements?.({ lengthMm: status.lengthMm, tipAngleDeg: status.tipAngleDeg, widthMm: status.widthMm })
+  }, [status.loaded, status.lengthMm, status.tipAngleDeg, status.widthMm, onMeasurements])
 
   useImperativeHandle(ref, () => ({
     getScene: () => sceneRef.current,
