@@ -14,7 +14,7 @@ from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
-from app.fit import fit_multiview  # noqa: E402
+from app.fit import fit_photos  # noqa: E402
 
 VIEWS = ("front", "right45", "left45", "right90", "left90")
 EXTS = (".jpg", ".jpeg", ".png")
@@ -40,7 +40,7 @@ def main() -> None:
     if "front" not in views:
         sys.exit(f"{args.person_dir}: front.(jpg|png) yok")
     out = BACKEND.parent / "debug" / args.person_dir.name
-    res = fit_multiview(views, debug_dir=out, rigid_only=not args.full)
+    res = fit_photos(views, debug_dir=out, rigid_only=not args.full)
     for v, e in res.px_error.items():
         print(f"{v}: ortalama hata {e:.2f} px -> {out / (v + '_overlay.png')}")
 

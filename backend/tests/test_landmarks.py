@@ -17,7 +17,7 @@ def setup():
     from render_synthetic import render, vertex_colors
     from scipy.spatial.transform import Rotation
 
-    from app.fit import FLIP, Camera, _rvec_from_euler
+    from app.fit import Camera, _rvec_from_euler
     from app.flame_model import load_flame
     from app.landmarks import Landmarks
 
@@ -26,8 +26,8 @@ def setup():
     V = (V - fl.eye_midpoint(V[None])[0]).numpy().astype(float)
 
     def shot(yaw):
-        R = FLIP @ Rotation.from_rotvec(_rvec_from_euler(yaw, 0, 0)).as_matrix()
-        return render(V, fl.faces, vertex_colors(fl, V), Camera(R, np.array([0, 0, 0.6]), 900.0, (768, 576)))
+        R = Rotation.from_rotvec(_rvec_from_euler(yaw, 0, 0)).as_matrix()
+        return render(V, fl.faces, vertex_colors(fl, V), Camera(R, np.array([0, 0, -0.6]), 900.0, (768, 576)))
 
     return Landmarks(ASSETS, fl.mp_landmark_indices), shot
 

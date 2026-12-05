@@ -19,7 +19,7 @@ import numpy as np
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 sys.path.insert(0, str(BACKEND / "tools"))
-from app.fit import _models, fit_multiview  # noqa: E402
+from app.fit import _models, fit_photos  # noqa: E402
 from app.flame_model import NUM_VERTICES, load_uv_template, split_uv_seams  # noqa: E402
 from debug_overlay import find_views  # noqa: E402
 
@@ -59,7 +59,7 @@ def main() -> None:
     load_ms = round((time.perf_counter() - t0) * 1000)
 
     t0 = time.perf_counter()
-    res = fit_multiview(views, asset_dir=asset_dir, debug_dir=out)
+    res = fit_photos(views, asset_dir=asset_dir, debug_dir=out)
     fit_ms = round((time.perf_counter() - t0) * 1000)
 
     t0 = time.perf_counter()

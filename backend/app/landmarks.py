@@ -67,12 +67,22 @@ def _euler_from_matrix(M: np.ndarray) -> tuple[float, float, float]:
     return float(yaw), float(pitch), float(roll)
 
 
-def detect_landmarks(landmarker, image: np.ndarray) -> tuple[np.ndarray, np.ndarray | None] | None:
-    """Görüntüdeki yüz noktalarını bulur.
+def detect_landmarks(landmarker, image: np.ndarray) -> np.ndarray | None:
+    """Görüntüdeki yüz noktalarını bulur (sözleşme: main.py bunu çağırır).
+
+    Args:
+        landmarker: `load_landmarker` çıktısı.
+        image: HxWx3 RGB uint8.
 
     Returns:
-        ((478, 3) piksel x, y + göreli derinlik, 4x4 dönüşüm matrisi veya None); yüz yoksa None.
+        (478, 3) piksel koordinatları (x, y) + göreli derinlik (x ölçeğinde px); yüz yoksa None.
     """
+    out = _detect_raw(landmarker, image)
+    return None if out is None else out[0]
+
+
+def _detect_raw(landmarker, image: np.ndarray) -> tuple[np.ndarray, np.ndarray | None] | None:
+    """((478, 3) noktalar, 4x4 yüz dönüşüm matrisi veya None); yüz yoksa None."""
     import mediapipe as mp
 
     H, W = image.shape[:2]
@@ -102,7 +112,7 @@ class Landmarks:
     def detect(self, image_or_path) -> Detection | None:
         t0 = time.perf_counter()
         image = load_image(Path(image_or_path)) if isinstance(image_or_path, (str, Path)) else image_or_path
-        out = detect_landmarks(self.landmarker, image)
+        out = _detect_raw(self.landmarker, image)
         if out is None:
             return None
         lm, M = out

@@ -2,12 +2,13 @@
 
 Sahibi: A
 
-Kamera: iğne deliği (pinhole), tüm görünümlerde ORTAK odak uzaklığı f (piksel, optimize edilir),
-asal nokta görüntü merkezi. Görünüm başına dönme (eksen-açı) + öteleme.
-  X_head : normalize kafa çerçevesi (metre, Y yukarı, Z öne, +X kişinin solu, orijin gözlerin ortası)
-  X_cv   = R @ X_head + t      (OpenCV kamera: x sağ, y aşağı, z ileri)    R = diag(1,-1,-1) @ R_head
-  u = cx + f X_cv/Z_cv,  v = cy + f Y_cv/Z_cv
-R_head, kafanın GL kamera çerçevesindeki dönüşüdür: yaw>0 → kişinin sağ yanağı görünür (right45 ≈ +45°).
+Kamera: iğne deliği (pinhole), çözünürlük grubu başına ortak odak uzaklığı f (piksel, optimize edilir),
+asal nokta görüntü merkezi. Görünüm başına dönme + öteleme.
+DIŞA VERİLEN `Camera` glTF/OpenGL kuralındadır (texture.py ile aynı, B ile sözleşme):
+  X_cam = R @ X_head + t,  kamera −Z'ye bakar,  u = W/2 + f·x/(−z),  v = H/2 − f·y/(−z)
+  X_head: normalize kafa çerçevesi (metre, Y yukarı, Z öne, +X kişinin solu, orijin gözlerin ortası)
+R, kafanın kamera çerçevesindeki dönüşüdür: yaw>0 → kişinin sağ yanağı görünür (right45 ≈ +45°).
+(İçeride optimizasyon OpenCV çerçevesinde yapılır; çıkışta FLIP ile çevrilir.)
 
 Not — global ölçek: perspektif izdüşümde (k·X, k·t) aynı görüntüyü verir; ölçek fotoğraflardan
 gözlemlenemez. Bu yüzden ölçek 1'de sabittir, boyut şekil β'ya kalır; metrik ölçek scale.py (B) işidir.
@@ -41,7 +42,7 @@ FOCAL_PRIOR = 1e-3  # (log f − log f0)²
 
 @dataclass
 class Camera:
-    """Görünüm başına kamera: dönme R (3x3), öteleme t (3,), odak uzaklığı (piksel). OpenCV kuralı."""
+    """Görünüm başına kamera: dönme R (3x3), öteleme t (3,), odak uzaklığı (piksel). glTF/OpenGL kuralı."""
 
     R: np.ndarray
     t: np.ndarray
@@ -49,10 +50,11 @@ class Camera:
     image_size: tuple[int, int]  # (H, W)
 
     def project(self, X: np.ndarray) -> np.ndarray:
-        """(N, 3) kafa çerçevesi → (N, 2) piksel."""
+        """(N, 3) kafa çerçevesi → (N, 2) piksel (x sağ, y aşağı)."""
         Xc = X @ self.R.T + self.t
         H, W = self.image_size
-        return np.stack([W / 2 + self.focal * Xc[:, 0] / Xc[:, 2], H / 2 + self.focal * Xc[:, 1] / Xc[:, 2]], 1)
+        d = -Xc[:, 2]
+        return np.stack([W / 2 + self.focal * Xc[:, 0] / d, H / 2 - self.focal * Xc[:, 1] / d], 1)
 
     def to_dict(self) -> dict:
         return {"R": self.R.tolist(), "t": self.t.tolist(), "focal": self.focal, "image_size": list(self.image_size)}
@@ -66,6 +68,7 @@ class FitResult:
     loss_history: list[float] = field(default_factory=list)
     px_error: dict[str, float] = field(default_factory=dict)  # görünüm → ortalama landmark hatası (px)
     steps_ms: dict[str, int] = field(default_factory=dict)
+    eye_centers: np.ndarray | None = None  # (2, 3) sol, sağ göz küresi merkezi (metre) → scale.py mesh IPD'si
 
 
 def landmark_weights(flame) -> np.ndarray:
@@ -244,9 +247,9 @@ def fit_detections(flame, dets: dict, debug_dir: Path | None = None, images: dic
     with torch.no_grad():
         V0, _ = prob.head()
         _, err2 = prob.loss()
-    with torch.no_grad():
-        R = (prob.flip @ _rodrigues(prob.rvec)).cpu().numpy()
-        t = torch.cat([prob.txy, torch.exp(prob.log_z)[:, None]], 1).cpu().numpy()
+    with torch.no_grad():  # OpenCV → glTF/OpenGL: R_gl = FLIP·R_cv = R_head, t_gl = FLIP·t_cv
+        R = _rodrigues(prob.rvec).cpu().numpy()
+        t = (torch.cat([prob.txy, torch.exp(prob.log_z)[:, None]], 1) @ prob.flip).cpu().numpy()
     fs = torch.exp(prob.log_f)[prob.group].detach().cpu().numpy()
     w = prob.w.cpu().numpy() > 0
     err = np.sqrt(err2.cpu().numpy())
@@ -257,6 +260,7 @@ def fit_detections(flame, dets: dict, debug_dir: Path | None = None, images: dic
         loss_history=hist,
         px_error={v: float(err[i][w[i]].mean()) for i, v in enumerate(views)},
         steps_ms=steps_ms,
+        eye_centers=np.stack([V0.cpu().numpy()[flame.masks[k]].mean(0) for k in ("left_eyeball", "right_eyeball")]),
     )
     assert res.vertices.shape == (NUM_VERTICES, 3)
     log.info("fit: %s ms, px hata %s, f=%s", steps_ms, {k: round(e, 2) for k, e in res.px_error.items()},
@@ -287,8 +291,73 @@ def _models(asset_dir: Path):
     return _MODELS["flame"], _MODELS["lm"]
 
 
-def fit_multiview(views: dict[str, str | Path], asset_dir: Path | None = None, debug_dir: Path | None = None,
-                  flame=None, lm=None, rigid_only: bool = False) -> FitResult:
+def warmup_fit(flame) -> None:
+    """Sentetik landmark'larla küçük bir fit: CUDA/Adam çekirdeklerini ısıtır (sunucu açılışı)."""
+    t0 = time.perf_counter()
+    with torch.no_grad():
+        L = flame.landmarks(flame.v_template[None])[0]
+        L = (L - flame.eye_midpoint(flame.v_template[None])).cpu().numpy().astype(np.float64)
+    dets = {}
+    for v, yaw in VIEW_YAW_DEG.items():
+        from scipy.spatial.transform import Rotation
+
+        cam = Camera(Rotation.from_rotvec(_rvec_from_euler(yaw, 0, 0)).as_matrix(), np.array([0, 0, -0.6]), 1000.0, (1024, 768))
+        dets[v] = _det_from_points(cam.project(L), np.zeros(len(L)), (1024, 768), (yaw, 0.0, 0.0))
+    global STEPS_RIGID, STEPS_SHAPE100, STEPS_SHAPE300
+    saved = STEPS_RIGID, STEPS_SHAPE100, STEPS_SHAPE300
+    STEPS_RIGID, STEPS_SHAPE100, STEPS_SHAPE300 = 5, 5, 5
+    try:
+        fit_detections(flame, dets)
+    finally:
+        STEPS_RIGID, STEPS_SHAPE100, STEPS_SHAPE300 = saved
+    log.info("fit ısınması: %d ms", (time.perf_counter() - t0) * 1000)
+
+
+def _det_from_points(points105: np.ndarray, depth105: np.ndarray, image_size, angles):
+    from app.landmarks import Detection
+
+    return Detection(image_size=tuple(image_size), points478=np.zeros((478, 2)), depth478=np.zeros(478),
+                     points105=points105, yaw=angles[0], pitch=angles[1], roll=angles[2], ms=0)
+
+
+def _angles_from_points(flame, lm478: np.ndarray) -> tuple[float, float, float]:
+    """MediaPipe 3B noktalarından (x, y, göreli z) baş açıları: 105 noktayı FLAME şablon landmark'larına
+    benzerlik hizalar (Umeyama), dönüşün tersini YXZ Euler'e çevirir. Kural landmarks.py ile aynı."""
+    from scipy.spatial.transform import Rotation
+
+    with torch.no_grad():
+        L = flame.landmarks(flame.v_template[None])[0].cpu().numpy()
+    idx = flame.mp_landmark_indices
+    P = np.stack([lm478[idx, 0], -lm478[idx, 1], -lm478[idx, 2]], 1)  # GL benzeri: y yukarı, z kameraya
+    mu_s, mu_d = L.mean(0), P.mean(0)
+    U, _, Vt = np.linalg.svd((P - mu_d).T @ (L - mu_s))
+    E = np.diag([1.0, 1.0, np.sign(np.linalg.det(U @ Vt))])
+    R = U @ E @ Vt  # kafa → kamera
+    yaw, pitch, roll = Rotation.from_matrix(R).as_euler("YXZ", degrees=True)
+    return float(yaw), float(pitch), float(roll)
+
+
+def fit_multiview(flame, landmarks_by_view: dict[str, np.ndarray], image_sizes: dict[str, tuple[int, int]]) -> FitResult:
+    """Sözleşme (main.py): landmark dizilerinden çok açılı FLAME fit.
+
+    Args:
+        flame: `FlameModel`.
+        landmarks_by_view: görünüm → (478, 3) MediaPipe noktaları (`landmarks.detect_landmarks`).
+        image_sizes: görünüm → (H, W).
+    """
+    dets = {}
+    for v, lm in landmarks_by_view.items():
+        if lm is None:
+            continue
+        lm = np.asarray(lm, dtype=np.float64)
+        d = _det_from_points(lm[flame.mp_landmark_indices, :2], lm[:, 2], image_sizes[v], _angles_from_points(flame, lm))
+        d.points478, d.depth478 = lm[:, :2], lm[:, 2]
+        dets[v] = d
+    return fit_detections(flame, dets)
+
+
+def fit_photos(views: dict[str, str | Path], asset_dir: Path | None = None, debug_dir: Path | None = None,
+               flame=None, lm=None, rigid_only: bool = False) -> FitResult:
     """{front, right45, left45 [, right90, left90, ...]: fotoğraf yolu} → FitResult.
 
     Yüz bulunan tüm görünümler fit'e girer; bulunamayan atlanır (front zorunlu).

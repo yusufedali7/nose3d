@@ -18,7 +18,7 @@ def synth():
     from render_synthetic import render, vertex_colors
     from scipy.spatial.transform import Rotation
 
-    from app.fit import FLIP, VIEW_YAW_DEG, Camera, _rvec_from_euler
+    from app.fit import VIEW_YAW_DEG, Camera, _rvec_from_euler
     from app.flame_model import load_flame
     from app.landmarks import Landmarks
 
@@ -31,8 +31,8 @@ def synth():
     lm = Landmarks(ASSETS, fl.mp_landmark_indices)
     dets = {}
     for view, yaw in VIEW_YAW_DEG.items():
-        R = FLIP @ Rotation.from_rotvec(_rvec_from_euler(yaw, 0, 0)).as_matrix()
-        dets[view] = lm.detect(render(V, fl.faces, vertex_colors(fl, V), Camera(R, np.array([0, 0.01, 0.6]), 900.0, (768, 576))))
+        R = Rotation.from_rotvec(_rvec_from_euler(yaw, 0, 0)).as_matrix()
+        dets[view] = lm.detect(render(V, fl.faces, vertex_colors(fl, V), Camera(R, np.array([0, -0.01, -0.6]), 900.0, (768, 576))))
     return fl, dets
 
 
@@ -57,7 +57,22 @@ def test_cameras_and_frame(synth):
     assert np.abs(eyes).max() < 1e-5  # orijin gözlerin ortası
     assert res.vertices[fl.masks["nose"], 2].max() > 0.03  # burun +Z
     for view, cam in res.cameras.items():
-        # kamera kafanın önünde; right45'te kafa +Y etrafında pozitif dönmüş
-        assert cam.t[2] > 0.2
-        yaw = np.degrees(np.arctan2(cam.R[0, 2], -cam.R[2, 2]))  # R_head = FLIP @ R; Ry: atan2(R02, R22)
+        # glTF kamerası: kafa kameranın önünde (−Z); right45'te kafa +Y etrafında pozitif dönmüş
+        assert cam.t[2] < -0.2
+        yaw = np.degrees(np.arctan2(cam.R[0, 2], cam.R[2, 2]))  # R = R_head; Ry: atan2(R02, R22)
         assert abs(yaw - {"front": 0, "right45": 45, "left45": -45}[view]) < 12
+
+
+def test_fit_multiview_contract(synth):
+    """main.py sözleşmesi: fit_multiview(flame, {görünüm: (478,3)}, {görünüm: (H,W)}) + eye_centers."""
+    from app.fit import _angles_from_points, fit_multiview
+
+    fl, dets = synth
+    lms = {v: np.concatenate([d.points478, d.depth478[:, None]], 1) for v, d in dets.items()}
+    for v, yaw in {"front": 0, "right45": 45, "left45": -45}.items():
+        a = _angles_from_points(fl, lms[v])[0]
+        assert abs(a - yaw) < 15, (v, a)
+    res = fit_multiview(fl, lms, {v: d.image_size for v, d in dets.items()})
+    assert res.vertices.shape == (5023, 3) and max(res.px_error.values()) < 10
+    assert res.eye_centers.shape == (2, 3)
+    assert 0.05 < np.linalg.norm(res.eye_centers[0] - res.eye_centers[1]) < 0.08

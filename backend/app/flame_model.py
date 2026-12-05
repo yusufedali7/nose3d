@@ -86,6 +86,11 @@ class FlameModel(torch.nn.Module):
         return self.v_template.device
 
     @property
+    def nose_mask(self) -> np.ndarray:
+        """Burun vertex indeksleri (FLAME_masks 'nose')."""
+        return self.masks["nose"]
+
+    @property
     def faces(self) -> np.ndarray:
         """(F, 3) üçgen indeksleri."""
         return self._faces
@@ -142,11 +147,19 @@ class FlameModel(torch.nn.Module):
         return (l + r) / 2
 
 
-def load_flame(asset_dir: Path, device: str = "cuda") -> FlameModel:
-    """Uygulama açılışında bir kez çağrılır (lifespan)."""
+def load_flame(asset_dir: Path, device: str = "cuda", warmup: bool = True) -> FlameModel:
+    """Uygulama açılışında bir kez çağrılır (lifespan).
+
+    warmup: sentetik bir mini fit çalıştırır (CUDA çekirdekleri/Adam ısınır) → ilk gerçek istek hızlı.
+    """
     if device == "cuda" and not torch.cuda.is_available():
         device = "cpu"
-    return FlameModel(asset_dir, device=device)
+    model = FlameModel(asset_dir, device=device)
+    if warmup:
+        from app.fit import warmup_fit
+
+        warmup_fit(model)
+    return model
 
 
 def load_uv_template(asset_dir: Path) -> tuple[np.ndarray, np.ndarray]:

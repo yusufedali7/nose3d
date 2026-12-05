@@ -19,7 +19,7 @@ from PIL import Image
 
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
-from app.fit import FLIP, Camera, _rvec_from_euler  # noqa: E402
+from app.fit import Camera, _rvec_from_euler  # noqa: E402
 from app.flame_model import load_flame  # noqa: E402
 
 SKIN, LIPS, SCLERA, IRIS, BG = (222, 184, 160), (175, 95, 95), (235, 235, 230), (60, 45, 35), (110, 120, 135)
@@ -58,19 +58,20 @@ def nose_bumps(flame, V: np.ndarray, rng, amp: float) -> np.ndarray:
 def render(V: np.ndarray, faces: np.ndarray, colors: np.ndarray, cam: Camera) -> np.ndarray:
     H, W = cam.image_size
     Xc = V @ cam.R.T + cam.t
+    depth = -Xc[:, 2]  # glTF kamera −Z'ye bakar
     uv = cam.project(V)
     fn = np.cross(V[faces[:, 1]] - V[faces[:, 0]], V[faces[:, 2]] - V[faces[:, 0]])
     vn = np.zeros_like(V)
     for k in range(3):
         np.add.at(vn, faces[:, k], fn)
     vn /= np.linalg.norm(vn, axis=1, keepdims=True) + 1e-12
-    light = -(cam.R.T @ np.array([0.3, -0.4, 1.0]))  # kameradan, biraz üst-soldan
+    light = cam.R.T @ np.array([-0.3, -0.4, 1.0])  # kameradan (+z_cam), biraz alt-soldan
     light /= np.linalg.norm(light)
     shade = colors * (0.35 + 0.65 * np.clip(vn @ light, 0, 1))[:, None]
     img = np.empty((H, W, 3)); img[:] = BG
     zbuf = np.full((H, W), np.inf)
     for f in faces:
-        p, z = uv[f], Xc[f, 2]
+        p, z = uv[f], depth[f]
         x0, y0 = np.floor(p.min(0)).astype(int); x1, y1 = np.ceil(p.max(0)).astype(int)
         x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, W - 1), min(y1, H - 1)
         if x0 > x1 or y0 > y1:
@@ -120,8 +121,8 @@ def main() -> None:
     for view, yaw in {"front": 0.0, "right45": args.yaws[0], "left45": args.yaws[1]}.items():
         from scipy.spatial.transform import Rotation
 
-        R = FLIP @ Rotation.from_rotvec(_rvec_from_euler(yaw, rng.normal(0, 3), rng.normal(0, 2))).as_matrix()
-        cam = Camera(R, np.array([rng.normal(0, 0.005), 0.015, 0.6]), f, (H, W))
+        R = Rotation.from_rotvec(_rvec_from_euler(yaw, rng.normal(0, 3), rng.normal(0, 2))).as_matrix()
+        cam = Camera(R, np.array([rng.normal(0, 0.005), -0.015, -0.6]), f, (H, W))
         Image.fromarray(render(V, flame.faces, colors, cam)).save(args.out / f"{view}.png")
         truth["cameras"][view] = cam.to_dict()
     truth["vertices"] = V.tolist()  # gerçek kafa (β + burun tümsekleri), normalize çerçeve
@@ -131,8 +132,8 @@ def main() -> None:
         Hp, Wp = 1920, 1080
         for view, yaw in {"right90": 90.0, "left90": -90.0}.items():
             yaw += rng.normal(0, 4)  # gerçek profil fotoğrafları tam 90° değildir
-            R = FLIP @ Rotation.from_rotvec(_rvec_from_euler(yaw, rng.normal(0, 3), rng.normal(0, 2))).as_matrix()
-            cam = Camera(R, np.array([rng.normal(0, 0.01), 0.0, 0.7]), 1.0 * Hp, (Hp, Wp))
+            R = Rotation.from_rotvec(_rvec_from_euler(yaw, rng.normal(0, 3), rng.normal(0, 2))).as_matrix()
+            cam = Camera(R, np.array([rng.normal(0, 0.01), 0.0, -0.7]), 1.0 * Hp, (Hp, Wp))
             Image.fromarray(render(V, flame.faces, colors, cam)).save(args.out / f"{view}.png")
             truth["cameras"][view] = cam.to_dict()
     (args.out / "truth.json").write_text(json.dumps(truth), encoding="utf-8")
