@@ -58,6 +58,10 @@ MAX_SIDE_PX = 1024
 VIDEO_TEXTURE_WEIGHT = float(os.environ.get("NOSE3D_VIDEO_TEXTURE_WEIGHT", "0"))
 VIDEO_UNUSABLE_TR = "Video kullanılamadı, sadece fotoğraflar kullanıldı"
 TEXTURE_SIZE = 1024
+# Doku v3 (görünmeyen bölgeler: silüet payı, güven karışımı, kıyafet reddi, saç/cilt mesh dolgusu).
+# 0 → v2 davranışı (önce/sonra karşılaştırması için).
+TEXTURE_V3 = os.environ.get("NOSE3D_TEXTURE_V3", "1") != "0"
+TEXTURE_V2_KW = dict(fill="blur", min_confidence=0, silhouette_margin=0)
 
 # Vite geliştirme/önizleme portları
 CORS_ORIGINS = [
@@ -79,6 +83,10 @@ def _gpu_info() -> tuple[str | None, bool]:
     if not torch.cuda.is_available():
         return None, False
     return torch.cuda.get_device_name(0), True
+
+
+def _rgb_str(rgb) -> str | None:
+    return None if rgb is None else "(%d,%d,%d)" % tuple(np.rint(rgb).astype(int))
 
 
 def _attempt(label: str, warnings: list[str], fn, *args, **kwargs):
@@ -373,14 +381,22 @@ async def reconstruct(
             masks = getattr(flame, "masks", None) or {}
             eyes = [masks[k] for k in ("left_eyeball", "right_eyeball") if k in masks]
             tex_ms: dict = {}
+            tex_dbg: dict = {}
+            v3_kw = dict(regions=masks, debug=tex_dbg) if TEXTURE_V3 else TEXTURE_V2_KW
             # fit çerçevesindeki (ölçeksiz) vertex'ler + fit kameraları: izdüşüm tutarlı kalır
             tex = _attempt(
                 "texture.bake_texture", warnings, texture.bake_texture,
                 vertices, flame.faces, models["uv"][0], models["uv"][1], views, fit.cameras,
                 raster=models["uv_raster"], eyes=eyes or None, nose=masks.get("nose"), timings=tex_ms,
-                view_weights={v: VIDEO_TEXTURE_WEIGHT for v in video_images},
+                view_weights={v: VIDEO_TEXTURE_WEIGHT for v in video_images}, **v3_kw,
             )
-            log.info("doku iç adımları: %s | görünümler: %s", tex_ms, sorted(views))
+            log.info("doku iç adımları: %s | görünümler: %s | v3=%s cilt=%s saç=%s reddedilen=%s", tex_ms,
+                     sorted(views), TEXTURE_V3, _rgb_str(tex_dbg.get("skin_rgb")), _rgb_str(tex_dbg.get("hair_rgb")),
+                     tex_dbg.get("rejected"))
+            if DEBUG_OVERLAYS and "confidence" in tex_dbg:  # beyaz = fotoğraftan, siyah = doldurulan
+                (out_dir / "debug").mkdir(parents=True, exist_ok=True)
+                cv2.imwrite(str(out_dir / "debug" / "texture_confidence.png"),
+                            np.rint(tex_dbg["confidence"] * 255).astype(np.uint8))
             if DEBUG_OVERLAYS:  # son mesh'in fotoğrafa izdüşümü: eksen/ayna hatası kanıtı
                 for v in fit.cameras:
                     if v in images:
