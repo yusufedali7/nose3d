@@ -8,8 +8,26 @@ edilemeyen burun tümsekleri) denenip bırakılanlar — hepsi ortalama burun ha
   - ±45° görüntü kenarı (Canny) konturu: 5.19 → 5.10…6.15 mm, kişiye göre kötüleşiyor
   - MediaPipe 478 3B nokta ipucu (benzerlik hizalama + Huber nokta-düzlem): 5.19 → 5.89 mm, 3/3 kötü
   - ±90° profil siluet (selfie segmenter + poz fit + chamfer): 5.19 → 5.43 mm, 2/3 kötü
+  - MediaPipe burun noktalarının YALNIZCA 2B konumu, fit kameralarıyla çok görünümlü üçgenleme (DLT + Gauss-Newton,
+    görünürlük ışın testi, ≥ 2 görünüm, izdüşüm < %1.5 yüz) + ön ışınla yüzey yazışması + Huber, bu δ motoru:
+    sentetik 5 kişi 4.29 → 4.51…6.22 mm (veri ağırlığına göre), 4–5/5 kötü; üçgenlenen noktalar gerçek yüzeye fit
+    yüzeyinden daha yakın DEĞİL (medyan 1.7–3.7 vs 1.7–3.1 mm). Gerçek held-out (p01/p03 ±55–63° görünümde MP burun
+    noktaları) 3/4 görünümde iyileşir (ör. 5.2 → 2.7 mm) ama bu MP'nin kendisiyle tutarlılığıdır; renderlarda burun
+    geriye itilip sırt düzleşiyor (fotoğraflardan uzaklaşıyor). Kullanılan 70 MP indeksi (ön ışını 4 kişinin 4/4 veya
+    3/4'ünde FLAME burnuna düşen): 1 3 4 5 6 19 20 44 45 47 51 59 79 94 114 115 122 125 126 131 134 141 166 174 188
+    195 196 197 198 209 217 218 220 236 237 238 239 241 242 248 250 274 275 277 281 289 309 343 344 351 354 355 360
+    363 370 392 399 412 419 420 429 437 438 440 456 457 458 459 461 462.
 Bulgu: landmark fit'inin burun hatası çoğunlukla YERLEŞİM (gözlere göre ~3.5 mm yukarı, ~5 mm önde);
 burnun kendi şekil hatası küçük (0.9–2.6 mm). Ayrıntılar: A'nın raporu / a-fitting commit mesajı.
+
+ETKİN (5 Ara 2026): sabit kanat genişliği önceli — refine_nose, alar_flare aracını +1 mm uygular
+(NOSE3D_ALAR_FLARE_MM, varsayılan 1.0; 0 → kapalı). Ava256 gerçek değerli benchmark'ı (tools/benchmark_nose.py,
+16 denek): kanat genişliği hatası denek başına GT'nin FLAME ortalamasından uzaklığıyla güçlü ters ilişkili
+(r ≈ −0.9; şekil önceli ortalamaya çekiyor). Bu yüzden asıl düzeltme fit'te (fit.py NOSE3D_FIT_PRESET=ava256:
+zayıf önceli + yüksek burun ağırlığı); sabit kaydırma kitleye bağlı olduğundan CV'de hâlâ yardım eden en küçük
+değer kaldı: kanat |hata| 5.4 → 4.5 mm, kötüleşen 1/16 (eski +2: daha çok kayma, kitle farkına daha duyarlı).
+Denenip bırakılanlar: alar_base_width (alare noktalarını oynatmıyor) ve fotoğraftan kişiye özgü oran
+(ön fotoğraf kanat kenarı / iç göz köşesi; ham hedefler +2…+13 mm, ZUE409'da ters yön — güvenilmez).
 
 Bu modülde kalan: ortak δ motoru (burun + 10 mm halka, Laplasyen, zayıf ayna simetrisi, her adımdan
 sonra ‖δ‖ ≤ 6 mm izdüşümü). Yeni bir veri terimi doğrulamayı geçince buraya bağlanır.
@@ -18,6 +36,7 @@ sonra ‖δ‖ ≤ 6 mm izdüşümü). Yeni bir veri terimi doğrulamayı geçin
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 
 import numpy as np
@@ -29,6 +48,7 @@ PROFILE_VIEWS = ("right90", "left90")
 RING_M = 0.010  # burun maskesi etrafındaki geçiş halkası
 CAP_M = 0.006  # ‖δ‖ sert üst sınırı
 W_LAP, W_SYM = 2e4, 1e3
+ALAR_FLARE_MM = float(os.environ.get("NOSE3D_ALAR_FLARE_MM", "1.0"))  # sabit kanat genişliği önceli; 0 → kapalı
 
 
 # ----------------------------------------------------------------------------- ortak δ motoru
@@ -81,27 +101,133 @@ def optimize_band(V0: torch.Tensor, band: NoseBand, data_fn, steps: int, lr: flo
         return V0.index_add(0, idx, delta * w), hist
 
 
+# ----------------------------------------------------------------------------- burun kanadı genişliği (ön fotoğraf)
+# MediaPipe kanat noktaları (iki yan birlikte; görüntüde en soldaki/sağdaki seçilir) ve iç göz köşeleri.
+ALAR_MP = (48, 49, 64, 98, 102, 115, 129, 219, 235, 240, 278, 279, 294, 327, 331, 344, 358, 439, 455, 460)
+EYE_INNER_MP = (133, 362)
+EDGE_WIN = 0.15  # kenar arama penceresi: kanat yarı genişliğinin oranı (her iki yöne)
+
+
+def photo_alar_ratio(image: np.ndarray, points478: np.ndarray) -> dict:
+    """Ön fotoğrafta kanat genişliği / iç göz köşeleri arası (px/px).
+
+    En dıştaki MP kanat noktaları, aynı satırda (±2 satır ortalaması) küçük pencerede en güçlü yatay kenara
+    (|∂I/∂x|, σ=1.5 px bulanık gri) kaydırılır. Yalnızca 2B görüntü konumları; MP derinliği kullanılmaz.
+    """
+    import cv2
+
+    p = np.asarray(points478, dtype=np.float64)
+    c = p[list(ALAR_MP)]
+    left, right = c[c[:, 0].argmin()], c[c[:, 0].argmax()]
+    y = int(round((left[1] + right[1]) / 2))
+    gray = cv2.GaussianBlur(cv2.cvtColor(np.ascontiguousarray(image), cv2.COLOR_RGB2GRAY).astype(np.float32), (0, 0), 1.5)
+    gx = np.abs(cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=3))
+    H, W = gray.shape
+    rows = gx[max(y - 2, 0):min(y + 3, H)].mean(0)
+    win = max(3, int(EDGE_WIN * (right[0] - left[0]) / 2))
+    xs = []
+    for x0 in (left[0], right[0]):
+        a, b = max(int(x0) - win, 0), min(int(x0) + win + 1, W)
+        xs.append(a + int(rows[a:b].argmax()))
+    iod = float(np.linalg.norm(p[EYE_INNER_MP[0]] - p[EYE_INNER_MP[1]]))
+    width = float(xs[1] - xs[0])
+    return {"ratio": width / iod, "width_px": width, "iod_px": iod, "mp_ratio": float(right[0] - left[0]) / iod,
+            "edge_x": xs, "mp_x": [float(left[0]), float(right[0])], "y": y}
+
+
+def mesh_alar_ratio(flame, V: np.ndarray, cam) -> float:
+    """Aynı oran mesh'te: ön kamerayla izdüşümde alare_l–alare_r (x) / iç göz köşeleri (FLAME gömülü MP 133/362)."""
+    from app.nose_regions import load_anchors
+
+    A = load_anchors()["anchors"]
+    with torch.no_grad():
+        L = flame.landmarks(torch.as_tensor(V, dtype=torch.float32, device=flame.device)[None])[0].cpu().numpy()
+    pos = {int(m): i for i, m in enumerate(flame.mp_landmark_indices)}
+    eye = cam.project(L[[pos[EYE_INNER_MP[0]], pos[EYE_INNER_MP[1]]]].astype(np.float64))
+    al = cam.project(V[[A["alare_l"], A["alare_r"]]])
+    return float(abs(al[0, 0] - al[1, 0]) / np.linalg.norm(eye[0] - eye[1]))
+
+
+def width_from_photo(flame, V: np.ndarray, cam, image: np.ndarray, points478: np.ndarray,
+                     tool: str = "alar_base_width", regions: dict | None = None,
+                     report: dict | None = None) -> np.ndarray:
+    """Mesh'in kanat oranını fotoğrafınkine eşitleyen araç değeri (araç aralığına sınırlı) uygulanır.
+
+    Araç yer değiştirmesi doğrusal → iki değerlendirmeyle (0 ve 1 mm) sekant tek adımda çözer.
+    """
+    from app.nose_regions import TOOLS, apply_tools, build_nose_regions
+
+    spec = next(t for t in TOOLS if t.id == tool)
+    regions = regions or build_nose_regions(V, np.asarray(flame.faces))
+    ph = photo_alar_ratio(image, points478)
+    r0 = mesh_alar_ratio(flame, V, cam)
+    r1 = mesh_alar_ratio(flame, apply_tools(V, regions, {tool: 1.0}), cam)
+    raw = (ph["ratio"] - r0) / (r1 - r0) if abs(r1 - r0) > 1e-9 else 0.0
+    value = float(np.clip(raw, spec.min, spec.max))
+    out = apply_tools(V, regions, {tool: value}) if value else np.asarray(V, dtype=np.float64)
+    if report is not None:
+        report.update(tool=tool, value_mm=value, raw_mm=float(raw), photo_ratio=ph["ratio"], mp_ratio=ph["mp_ratio"],
+                      mesh_ratio_before=r0, mesh_ratio_after=mesh_alar_ratio(flame, out, cam), photo=ph)
+    return out
+
+
+def metric_mm_to_fit(fit_result, dets: dict | None) -> float:
+    """Gerçek 1 mm'nin fit çerçevesindeki karşılığı (mm). main.py ile aynı iris ölçeği; yoksa 1 (fit ≈ metrik, %3)."""
+    from app import scale
+
+    eyes = getattr(fit_result, "eye_centers", None)
+    if dets is None or "front" not in dets or eyes is None:
+        return 1.0
+    try:
+        est = scale.estimate_scale(dets["front"].points478, float(np.linalg.norm(eyes[0] - eyes[1])))
+        return 1.0 / est.scale
+    except (ValueError, AttributeError):
+        return 1.0
+
+
+def apply_alar_width_prior(flame, V: np.ndarray, mm_to_fit: float = 1.0, value_mm: float | None = None,
+                           report: dict | None = None) -> np.ndarray:
+    """alar_flare aracını sabit değerle uygular (nose_regions ile aynı bölge/ağırlıklar; toplam genişlik = değer)."""
+    from app.nose_regions import TOOLS, apply_tools, build_nose_regions
+
+    value = ALAR_FLARE_MM if value_mm is None else value_mm
+    spec = next(t for t in TOOLS if t.id == "alar_flare")
+    value = float(np.clip(value, spec.min, spec.max))
+    if not value:
+        return np.asarray(V, dtype=np.float64)
+    regions = build_nose_regions(V, np.asarray(flame.faces))
+    out = apply_tools(V, regions, {"alar_flare": value * mm_to_fit})
+    if report is not None:
+        report.update(alar_flare_mm=value, alar_flare_fit_units=value * mm_to_fit)
+    return out
+
+
 def refine_nose(flame, fit_result, images: dict, nose_mask: np.ndarray, dets: dict | None = None,
                 debug_dir: Path | None = None, report: dict | None = None) -> np.ndarray:
     """Burun iyileştirme giriş noktası (main.py "nose" adımı).
 
-    Şu an doğrulanmış bir veri terimi yok → her durumda fit_result.vertices DEĞİŞMEDEN döner.
-    report verilirse nedeni yazılır: "no_profile_view" (right90/left90 yok) veya "not_validated".
+    Doğrulanmış tek adım: sabit kanat genişliği önceli (alar_flare +ALAR_FLARE_MM, Ava256 kapısı). Kişiye özgü
+    veri terimi yok (bkz. modül başı); report["reason"]: "no_profile_view" veya "not_validated".
 
     Args:
         flame: `FlameModel`.
         fit_result: `fit.FitResult`.
         images: görünüm → HxWx3 RGB / yol (right90, left90 profil olarak tanınır; video karesi de olabilir).
         nose_mask: burun vertex indeksleri.
-        dets, debug_dir: gelecekteki veri terimi için (şimdi kullanılmıyor).
+        dets: görünüm → `landmarks.Detection` (ön görünüm iris ölçeği için).
+        debug_dir: kullanılmıyor.
 
     Returns:
-        (5023, 3) vertex'ler (metre).
+        (5023, 3) vertex'ler (fit çerçevesi, metre).
     """
     V0 = np.asarray(fit_result.vertices, dtype=np.float64)
     has_profile = any(images.get(v) is not None for v in PROFILE_VIEWS)
     reason = "not_validated" if has_profile else "no_profile_view"
-    log.info("nose_refine: atlandı (%s) → landmark fit'i değişmeden döner", reason)
+    rep: dict = {"skipped": True, "reason": reason}
+    V = V0
+    if ALAR_FLARE_MM:
+        V = apply_alar_width_prior(flame, V0, metric_mm_to_fit(fit_result, dets), report=rep)
+    log.info("nose_refine: kişiye özgü terim yok (%s); kanat önceli alar_flare %+.1f mm", reason, ALAR_FLARE_MM)
     if report is not None:
-        report.update({"skipped": True, "reason": reason})
-    return V0
+        report.update(rep)
+    return V

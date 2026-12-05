@@ -13,12 +13,21 @@ yanağı görünür (right45 ≈ +45°). `Camera.R_head`, `Camera.yaw_deg`, `Cam
 Not — global ölçek: perspektif izdüşümde (k·X, k·t) aynı görüntüyü verir; ölçek fotoğraflardan
 gözlemlenemez. Bu yüzden ölçek 1'de sabittir, boyut şekil β'ya kalır; metrik ölçek scale.py (B) işidir.
 
-Aşamalar: 1) rijit (poz + f), 2a) şekil ilk 100 bileşen, 2b) 300 bileşen (kayıp artarsa 2a'ya dönülür).
+Aşamalar: 1) rijit (poz + f), 2a) şekil ilk 100 bileşen, 2b) SHAPE_COMPONENTS > 100 ise o kadar bileşen
+(kayıp artarsa 2a'ya dönülür).
+
+Hiperparametre ön ayarı (NOSE3D_FIT_PRESET, varsayılan "ava256"; "legacy" = eski sentetik ayar):
+  ava256 : λ_β 1e-5, 100 bileşen, burun landmark ×8, göz/ağız ×1 — Ava256 gerçek değerli benchmark'ında
+           (16 denek, tools/benchmark_nose.py) 5 katlı çapraz doğrulamayla seçildi: burun hatası 4.91 → 3.85 mm
+           (dışarıda tutulan katlar), > 0.3 mm kötüleşen 2/16. Eski ayar biasli sentetik veride seçilmişti ve
+           burnu FLAME ortalamasına çekiyordu (kanat genişliği hatası ~ −0.66 × ortalamadan uzaklık).
+  legacy : λ_β 1e-4, 300 bileşen, burun ×3, göz/ağız ×2.
 """
 
 from __future__ import annotations
 
 import logging
+import os
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -33,11 +42,28 @@ log = logging.getLogger(__name__)
 VIEW_YAW_DEG = {"front": 0.0, "right45": 45.0, "left45": -45.0}
 FLIP = np.diag([1.0, -1.0, -1.0])  # GL → OpenCV kamera ekseni
 
-W_NOSE, W_EYE_MOUTH = 3.0, 2.0
+FIT_PRESETS = {
+    "ava256": {"SHAPE_PRIOR": 1e-5, "SHAPE_COMPONENTS": 100, "W_NOSE": 8.0, "W_EYE_MOUTH": 1.0},
+    "legacy": {"SHAPE_PRIOR": 1e-4, "SHAPE_COMPONENTS": 300, "W_NOSE": 3.0, "W_EYE_MOUTH": 2.0},
+}
 FAR_SIDE_X = 0.02  # m; ±45°'de uzak yanaktaki (|x| > bu) noktalar atılır
 STEPS_RIGID, STEPS_SHAPE100, STEPS_SHAPE300 = 60, 150, 50
-SHAPE_PRIOR = 1e-4  # λ_β ‖β‖²; 3 sentetik kişide taranarak seçildi (2e-6…2e-3; yüz hatası en düşük)
 FOCAL_PRIOR = 1e-3  # (log f − log f0)²
+W_NOSE = W_EYE_MOUTH = SHAPE_PRIOR = 0.0
+SHAPE_COMPONENTS = 100
+FIT_PRESET = ""
+
+
+def set_preset(name: str) -> None:
+    """Fit hiperparametrelerini ön ayardan kurar (modül genelinde; çağrı anında okunur)."""
+    if name not in FIT_PRESETS:
+        raise ValueError(f"bilinmeyen fit ön ayarı {name!r}; seçenekler {sorted(FIT_PRESETS)}")
+    global FIT_PRESET
+    globals().update(FIT_PRESETS[name])
+    FIT_PRESET = name
+
+
+set_preset(os.environ.get("NOSE3D_FIT_PRESET", "ava256"))
 
 
 @dataclass
@@ -108,6 +134,28 @@ def visible_mask(flame, yaw_deg: float) -> np.ndarray:
     return np.ones_like(x, dtype=bool)
 
 
+SWAP_MIN_YAW_DEG = 15.0  # MediaPipe bu kadar net ters yöndeyse dosya adları ters (sağ ↔ sol) sayılır
+
+
+def init_yaw(view: str, mp_yaw: float) -> float:
+    """Görünüm başına başlangıç yaw'ı ve görünür taraf seçimi (visible_mask) için yaw.
+
+    - Ad bilinmiyor (ör. right90/left90): MediaPipe'ın yaw'ı.
+    - MediaPipe, adın yaw'ına 30°'den yakın: MediaPipe'ın yaw'ı (gerçek çekim açısı).
+    - MediaPipe net biçimde TERS yönde (|yaw| ≥ 15°, işaret farklı): dosya adları ters → MediaPipe'ın yaw'ı.
+      Eskiden adınki (±45) kullanılıyordu: görünür taraf maskesi yanlış yanağı seçiyordu.
+    - Diğer (aynı yönde ama çok farklı, ör. 45 adına 80): MediaPipe güvenilmez, adın yaw'ı.
+    """
+    named = VIEW_YAW_DEG.get(view)
+    if named is None or abs(mp_yaw - named) < 30:
+        return mp_yaw
+    if named != 0 and abs(mp_yaw) >= SWAP_MIN_YAW_DEG and np.sign(mp_yaw) != np.sign(named):
+        log.warning("fit: %s fotoğrafı ters yöne bakıyor (MediaPipe yaw %.0f°): sağ/sol dosya adları ters olabilir",
+                    view, mp_yaw)
+        return mp_yaw
+    return named
+
+
 def _rvec_from_euler(yaw: float, pitch: float, roll: float) -> np.ndarray:
     from scipy.spatial.transform import Rotation
 
@@ -137,8 +185,7 @@ class _Problem(torch.nn.Module):
         tgt, wts, size, centers = [], [], [], []
         for v in views:
             d = dets[v]
-            # MediaPipe'ın kendi yaw'ı; bilinen görünümde 30°'den fazla saparsa görünüm adınınki
-            yaw = d.yaw if abs(d.yaw - VIEW_YAW_DEG.get(v, d.yaw)) < 30 else VIEW_YAW_DEG[v]
+            yaw = init_yaw(v, d.yaw)
             vis = visible_mask(flame, yaw)
             tgt.append(d.points105)
             wts.append(w * vis * (1.0 if lmk_mask is None else lmk_mask))
@@ -210,7 +257,7 @@ class _Problem(torch.nn.Module):
 
 
 def _shape_stages(prob: _Problem, pose: list[dict], hist: list[float], steps_ms: dict[str, int]) -> None:
-    """2a: şekil ilk 100 bileşen; 2b: 300 bileşen — kayıp artarsa 2a sonucuna dönülür."""
+    """2a: şekil ilk 100 bileşen; 2b: SHAPE_COMPONENTS (> 100 ise) — kayıp artarsa 2a sonucuna dönülür."""
     t0 = time.perf_counter()
     prob.shape_mask[:, :100] = 1
     loss100 = prob.run(pose + [{"params": [prob.log_f], "lr": 0.005}, {"params": [prob.shape], "lr": 0.05}],
@@ -218,8 +265,11 @@ def _shape_stages(prob: _Problem, pose: list[dict], hist: list[float], steps_ms:
     steps_ms["shape100"] = round((time.perf_counter() - t0) * 1000)
 
     t0 = time.perf_counter()
+    if SHAPE_COMPONENTS <= 100:
+        steps_ms["shape300"] = 0
+        return
     saved = {k: v.detach().clone() for k, v in prob.state_dict().items()}
-    prob.shape_mask[:, :] = 1
+    prob.shape_mask[:, :SHAPE_COMPONENTS] = 1
     slow_pose = [dict(g, lr=g["lr"] * 0.25) for g in pose]  # Adam yeniden başlarken pozu sarsmasın
     loss300 = prob.run(slow_pose + [{"params": [prob.shape], "lr": 0.02}], STEPS_SHAPE300, hist)
     if not loss300 <= loss100:  # kararsız → 100 bileşene dön
