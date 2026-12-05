@@ -8,6 +8,15 @@ edilemeyen burun tümsekleri) denenip bırakılanlar — hepsi ortalama burun ha
   - ±45° görüntü kenarı (Canny) konturu: 5.19 → 5.10…6.15 mm, kişiye göre kötüleşiyor
   - MediaPipe 478 3B nokta ipucu (benzerlik hizalama + Huber nokta-düzlem): 5.19 → 5.89 mm, 3/3 kötü
   - ±90° profil siluet (selfie segmenter + poz fit + chamfer): 5.19 → 5.43 mm, 2/3 kötü
+  - MediaPipe burun noktalarının YALNIZCA 2B konumu, fit kameralarıyla çok görünümlü üçgenleme (DLT + Gauss-Newton,
+    görünürlük ışın testi, ≥ 2 görünüm, izdüşüm < %1.5 yüz) + ön ışınla yüzey yazışması + Huber, bu δ motoru:
+    sentetik 5 kişi 4.29 → 4.51…6.22 mm (veri ağırlığına göre), 4–5/5 kötü; üçgenlenen noktalar gerçek yüzeye fit
+    yüzeyinden daha yakın DEĞİL (medyan 1.7–3.7 vs 1.7–3.1 mm). Gerçek held-out (p01/p03 ±55–63° görünümde MP burun
+    noktaları) 3/4 görünümde iyileşir (ör. 5.2 → 2.7 mm) ama bu MP'nin kendisiyle tutarlılığıdır; renderlarda burun
+    geriye itilip sırt düzleşiyor (fotoğraflardan uzaklaşıyor). Kullanılan 70 MP indeksi (ön ışını 4 kişinin 4/4 veya
+    3/4'ünde FLAME burnuna düşen): 1 3 4 5 6 19 20 44 45 47 51 59 79 94 114 115 122 125 126 131 134 141 166 174 188
+    195 196 197 198 209 217 218 220 236 237 238 239 241 242 248 250 274 275 277 281 289 309 343 344 351 354 355 360
+    363 370 392 399 412 419 420 429 437 438 440 456 457 458 459 461 462.
 Bulgu: landmark fit'inin burun hatası çoğunlukla YERLEŞİM (gözlere göre ~3.5 mm yukarı, ~5 mm önde);
 burnun kendi şekil hatası küçük (0.9–2.6 mm). Ayrıntılar: A'nın raporu / a-fitting commit mesajı.
 
