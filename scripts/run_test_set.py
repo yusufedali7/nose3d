@@ -3,7 +3,7 @@
 Sahibi: B
 
 Kullanım:
-    python scripts/run_test_set.py --in data/holdout --out outputs/test_run --url http://localhost:8000
+    python scripts/run_test_set.py --in data/holdout --out outputs/test_run --url http://127.0.0.1:8000
 
 Girdi düzeni (plan §14): <in>/<kişi>/front.jpg, right45.jpg, left45.jpg [+ right90.jpg, left90.jpg, video.mp4]
 Çıktı: <out>/<kişi>/head.glb, nose_regions.json, response.json ve <out>/timing.csv
@@ -72,7 +72,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--in", dest="inp", required=True, type=Path, help="kişi klasörlerini içeren klasör")
     ap.add_argument("--out", required=True, type=Path, help="çıktı klasörü")
-    ap.add_argument("--url", default="http://localhost:8000", help="backend taban URL'si")
+    ap.add_argument("--url", default="http://127.0.0.1:8000", help="backend taban URL'si (Windows'ta localhost IPv6 yüzünden yavaş)")
     args = ap.parse_args()
     url = args.url.rstrip("/")
 
