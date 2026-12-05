@@ -1,0 +1,63 @@
+"""Fit testleri: sentetik render üzerinde fit hatayı düşürür ve kuralları korur (assets/ yoksa atlanır)."""
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+import torch
+
+BACKEND = Path(__file__).resolve().parents[1]
+ASSETS = BACKEND / "assets"
+pytestmark = pytest.mark.skipif(not any(ASSETS.rglob("face_landmarker.task")), reason="varlıklar yok")
+
+
+@pytest.fixture(scope="module")
+def synth():
+    sys.path.insert(0, str(BACKEND / "tools"))
+    from render_synthetic import render, vertex_colors
+    from scipy.spatial.transform import Rotation
+
+    from app.fit import FLIP, VIEW_YAW_DEG, Camera, _rvec_from_euler
+    from app.flame_model import load_flame
+    from app.landmarks import Landmarks
+
+    fl = load_flame(ASSETS)
+    beta = np.zeros(300, np.float32)
+    beta[:10] = np.random.default_rng(7).normal(0, 1, 10)
+    with torch.no_grad():
+        V = fl(shape=torch.as_tensor(beta, device=fl.device)[None])
+        V = (V - fl.eye_midpoint(V)[:, None])[0].cpu().numpy().astype(float)
+    lm = Landmarks(ASSETS, fl.mp_landmark_indices)
+    dets = {}
+    for view, yaw in VIEW_YAW_DEG.items():
+        R = FLIP @ Rotation.from_rotvec(_rvec_from_euler(yaw, 0, 0)).as_matrix()
+        dets[view] = lm.detect(render(V, fl.faces, vertex_colors(fl, V), Camera(R, np.array([0, 0.01, 0.6]), 900.0, (768, 576))))
+    return fl, dets
+
+
+def test_fit_reduces_error(synth):
+    from app.fit import fit_detections
+
+    fl, dets = synth
+    rigid = fit_detections(fl, dets, rigid_only=True)
+    full = fit_detections(fl, dets)
+    assert full.loss_history[-1] < full.loss_history[0]
+    assert np.mean(list(full.px_error.values())) < np.mean(list(rigid.px_error.values()))
+    assert max(full.px_error.values()) < 10
+    assert full.vertices.shape == (5023, 3)
+
+
+def test_cameras_and_frame(synth):
+    from app.fit import fit_detections
+
+    fl, dets = synth
+    res = fit_detections(fl, dets)
+    eyes = (res.vertices[fl.masks["left_eyeball"]].mean(0) + res.vertices[fl.masks["right_eyeball"]].mean(0)) / 2
+    assert np.abs(eyes).max() < 1e-5  # orijin gözlerin ortası
+    assert res.vertices[fl.masks["nose"], 2].max() > 0.03  # burun +Z
+    for view, cam in res.cameras.items():
+        # kamera kafanın önünde; right45'te kafa +Y etrafında pozitif dönmüş
+        assert cam.t[2] > 0.2
+        yaw = np.degrees(np.arctan2(cam.R[0, 2], -cam.R[2, 2]))  # R_head = FLIP @ R; Ry: atan2(R02, R22)
+        assert abs(yaw - {"front": 0, "right45": 45, "left45": -45}[view]) < 12
