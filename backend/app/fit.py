@@ -96,15 +96,19 @@ def _rvec_from_euler(yaw: float, pitch: float, roll: float) -> np.ndarray:
 
 
 class _Problem(torch.nn.Module):
-    def __init__(self, flame, dets: dict, views: list[str], f0: float) -> None:
+    def __init__(self, flame, dets: dict, views: list[str], lmk_mask: np.ndarray | None = None) -> None:
         super().__init__()
         dev = flame.device
         self.__dict__["flame"] = flame  # alt modül olarak kaydetme (state_dict'e girmesin)
         self.views = views
         n = len(views)
         self.shape = torch.nn.Parameter(torch.zeros(1, 300, device=dev))
-        self.log_f = torch.nn.Parameter(torch.tensor(np.log(f0), dtype=torch.float32, device=dev))
-        self.log_f0 = float(np.log(f0))
+        # Odak uzaklığı çözünürlük grubu başına ortak (aynı telefon/çekim ayarı varsayımı)
+        sizes = sorted({tuple(dets[v].image_size) for v in views})
+        self.group = torch.as_tensor([sizes.index(tuple(dets[v].image_size)) for v in views], device=dev)
+        f0 = np.array([1.2 * max(hw) for hw in sizes])
+        self.log_f = torch.nn.Parameter(torch.as_tensor(np.log(f0), dtype=torch.float32, device=dev))
+        self.log_f0 = torch.as_tensor(np.log(f0), dtype=torch.float32, device=dev)
         self.rvec = torch.nn.Parameter(torch.zeros(n, 3, device=dev))
         self.txy = torch.nn.Parameter(torch.zeros(n, 2, device=dev))  # metre
         self.log_z = torch.nn.Parameter(torch.zeros(n, device=dev))
@@ -114,15 +118,16 @@ class _Problem(torch.nn.Module):
         tgt, wts, size, centers = [], [], [], []
         for v in views:
             d = dets[v]
+            # MediaPipe'ın kendi yaw'ı; bilinen görünümde 30°'den fazla saparsa görünüm adınınki
             yaw = d.yaw if abs(d.yaw - VIEW_YAW_DEG.get(v, d.yaw)) < 30 else VIEW_YAW_DEG[v]
             vis = visible_mask(flame, yaw)
             tgt.append(d.points105)
-            wts.append(w * vis)
+            wts.append(w * vis * (1.0 if lmk_mask is None else lmk_mask))
             p = d.points105
             size.append(np.linalg.norm(p.max(0) - p.min(0)))
             H, W = d.image_size
             centers.append((W / 2, H / 2))
-            self._init_view(len(tgt) - 1, d, yaw, f0)
+            self._init_view(len(tgt) - 1, d, yaw, float(f0[sizes.index(tuple(d.image_size))]))
         self.tgt = torch.as_tensor(np.stack(tgt), dtype=torch.float32, device=dev)
         wts = np.stack(wts)
         self.w = torch.as_tensor(wts / wts.sum(1, keepdims=True), dtype=torch.float32, device=dev)
@@ -159,14 +164,14 @@ class _Problem(torch.nn.Module):
         R = self.flip @ _rodrigues(self.rvec)  # (n, 3, 3)
         t = torch.cat([self.txy, torch.exp(self.log_z)[:, None]], 1)
         Xc = torch.einsum("nij,pj->npi", R, X) + t[:, None]
-        f = torch.exp(self.log_f)
+        f = torch.exp(self.log_f)[self.group][:, None, None]
         return self.c[:, None] + f * Xc[..., :2] / Xc[..., 2:3]
 
     def loss(self):
         _, L = self.head()
         err2 = (self.project(L) - self.tgt).square().sum(-1)  # (n, 105)
         data = ((err2 * self.w).sum(1) / self.size2).sum()
-        reg = SHAPE_PRIOR * (self.shape * self.shape_mask).square().sum() + FOCAL_PRIOR * (self.log_f - self.log_f0) ** 2
+        reg = SHAPE_PRIOR * (self.shape * self.shape_mask).square().sum() + FOCAL_PRIOR * (self.log_f - self.log_f0).square().sum()
         return data + reg, err2
 
     def run(self, params: list[dict], steps: int, history: list[float]) -> float:
@@ -206,15 +211,25 @@ def _shape_stages(prob: _Problem, pose: list[dict], hist: list[float], steps_ms:
 
 
 def fit_detections(flame, dets: dict, debug_dir: Path | None = None, images: dict | None = None,
-                   rigid_only: bool = False) -> FitResult:
+                   rigid_only: bool = False, views: list[str] | None = None,
+                   shape: np.ndarray | None = None, lmk_mask: np.ndarray | None = None) -> FitResult:
     """Önceden bulunmuş landmark'lardan (`landmarks.Detection`) çok açılı fit.
 
-    rigid_only: yalnızca 1. aşama (ortalama şekil, poz + f) — debug overlay için.
+    views: kullanılacak görünümler (varsayılan: yüz bulunan TÜM görünümler, ör. right90/left90 dahil;
+        yaw başlangıcı MediaPipe'ın kendi tahmini, uzak yan noktaları atılır).
+    rigid_only: yalnızca 1. aşama (poz + f) — debug overlay için.
+    shape: verilirse şekil bu β'da DONDURULUR ve yalnızca poz + f fit edilir (ayrılmış görünüm testi).
+    lmk_mask: (105,) bool; yalnızca bu landmark'lar kayba girer (ör. burun hariç poz fit'i).
     """
-    # Yalnızca 0°/±45° (MediaPipe ±90°'de güvenilmez; profil nose_refine.py'de siluetle kullanılır)
-    views = [v for v in VIEW_YAW_DEG if v in dets and dets[v] is not None]
-    long_side = max(max(dets[v].image_size) for v in views)
-    prob = _Problem(flame, dets, views, f0=1.2 * long_side)
+    known = [v for v in VIEW_YAW_DEG if v in dets]
+    views = views or known + sorted(v for v in dets if v not in VIEW_YAW_DEG)
+    views = [v for v in views if dets.get(v) is not None]
+    prob = _Problem(flame, dets, views, lmk_mask)
+    if shape is not None:
+        with torch.no_grad():
+            prob.shape[0] = torch.as_tensor(shape, dtype=torch.float32, device=prob.shape.device)
+        prob.shape_mask[:] = 1
+        rigid_only = True
     hist: list[float] = []
     steps_ms: dict[str, int] = {}
     pose = [{"params": [prob.rvec], "lr": 0.01}, {"params": [prob.txy], "lr": 0.002}, {"params": [prob.log_z], "lr": 0.01}]
@@ -232,19 +247,20 @@ def fit_detections(flame, dets: dict, debug_dir: Path | None = None, images: dic
     with torch.no_grad():
         R = (prob.flip @ _rodrigues(prob.rvec)).cpu().numpy()
         t = torch.cat([prob.txy, torch.exp(prob.log_z)[:, None]], 1).cpu().numpy()
-    f = float(torch.exp(prob.log_f))
+    fs = torch.exp(prob.log_f)[prob.group].detach().cpu().numpy()
     w = prob.w.cpu().numpy() > 0
     err = np.sqrt(err2.cpu().numpy())
     res = FitResult(
         vertices=V0.cpu().numpy().astype(np.float64),
         shape=(prob.shape * prob.shape_mask).detach().cpu().numpy()[0],
-        cameras={v: Camera(R[i], t[i], f, tuple(dets[v].image_size)) for i, v in enumerate(views)},
+        cameras={v: Camera(R[i], t[i], float(fs[i]), tuple(dets[v].image_size)) for i, v in enumerate(views)},
         loss_history=hist,
         px_error={v: float(err[i][w[i]].mean()) for i, v in enumerate(views)},
         steps_ms=steps_ms,
     )
     assert res.vertices.shape == (NUM_VERTICES, 3)
-    log.info("fit: %s ms, px hata %s, f=%.0f", steps_ms, {k: round(e, 2) for k, e in res.px_error.items()}, f)
+    log.info("fit: %s ms, px hata %s, f=%s", steps_ms, {k: round(e, 2) for k, e in res.px_error.items()},
+             sorted({round(float(x)) for x in fs}))
     if debug_dir is not None and images is not None:
         from app.landmarks import save_fit_overlay
 
@@ -273,14 +289,17 @@ def _models(asset_dir: Path):
 
 def fit_multiview(views: dict[str, str | Path], asset_dir: Path | None = None, debug_dir: Path | None = None,
                   flame=None, lm=None, rigid_only: bool = False) -> FitResult:
-    """{front, right45, left45: fotoğraf yolu} → FitResult. Yüz bulunamayan görünüm atlanır (front zorunlu)."""
+    """{front, right45, left45 [, right90, left90, ...]: fotoğraf yolu} → FitResult.
+
+    Yüz bulunan tüm görünümler fit'e girer; bulunamayan atlanır (front zorunlu).
+    """
     from app.landmarks import load_image
 
     asset_dir = asset_dir or Path(__file__).resolve().parents[1] / "assets"
     if flame is None or lm is None:
         flame, lm = _models(asset_dir)
     t0 = time.perf_counter()
-    images = {v: load_image(Path(p)) for v, p in views.items() if v in VIEW_YAW_DEG}
+    images = {v: load_image(Path(p)) for v, p in views.items()}
     dets = {v: d for v, im in images.items() if (d := lm.detect(im)) is not None}
     if "front" not in dets:
         raise ValueError("Ön fotoğrafta yüz bulunamadı")
