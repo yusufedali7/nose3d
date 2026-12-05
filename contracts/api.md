@@ -45,7 +45,10 @@ curl -F front=@front.jpg -F right45=@right45.jpg -F left45=@left45.jpg http://lo
 
 ## `POST /reconstruct`
 
-İstek: `/check` ile aynı multipart alanlar.
+İstek: `/check` ile aynı multipart alanlar. `video` (isteğe bağlı, mp4/mov): yüklenirse her zaman işlenir;
+fotoğrafların kapsamadığı açılardan en fazla 6 kare fit'e ek görünüm olarak girer (video bonusu), doku yalnızca
+fotoğraflardan üretilir. Video kullanılamazsa istek yine başarılı olur ve `warnings` içine
+`"Video kullanılamadı, sadece fotoğraflar kullanıldı"` eklenir.
 
 Yanıt `200`:
 ```json
@@ -54,16 +57,17 @@ Yanıt `200`:
   "glb_url": "/outputs/20261205-153000-ab12cd/head.glb",
   "nose_regions_url": "/outputs/20261205-153000-ab12cd/nose_regions.json",
   "elapsed_ms": 42000,
-  "steps_ms": { "check": 300, "landmarks": 900, "fit": 25000, "nose": 8000, "texture": 6000, "export": 1800 },
+  "steps_ms": { "check": 300, "landmarks": 900, "video": 400, "fit": 25000, "nose": 8000, "texture": 6000, "export": 1800 },
   "warnings": []
 }
 ```
 - `glb_url` ve `nose_regions_url` sunucuya göre görelidir (taban URL'ye eklenir).
 - `nose_regions.json` biçimi: [`nose_regions.schema.json`](nose_regions.schema.json).
-- `steps_ms` anahtarları: `check`, `landmarks`, `fit`, `nose`, `texture`, `export`.
+- `steps_ms` anahtarları: `check`, `landmarks`, `video`, `fit`, `nose`, `texture`, `export` (`video` video yoksa 0).
 
 ```bash
 curl -F front=@front.jpg -F right45=@right45.jpg -F left45=@left45.jpg http://localhost:8000/reconstruct
+curl -F front=@front.jpg -F right45=@right45.jpg -F left45=@left45.jpg -F video=@video.mp4 http://localhost:8000/reconstruct
 ```
 
 ## `GET /outputs/<model_id>/...`

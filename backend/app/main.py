@@ -53,8 +53,8 @@ TEXTURE_VIEWS = ("front", "right45", "left45")  # doku v2: ±90 siluet içindir,
 DEBUG_OVERLAYS = os.environ.get("NOSE3D_DEBUG", "1") != "0"  # fit overlay PNG'leri (hız turunda 0)
 MAX_SIDE_PX = 1024
 # Video kareleri dokuda: fotoğraf = 1; 0 → dokuya girmez (varsayılan: p05'te düşük çözünürlüklü (352×624) kareler
-# ±45/yan görünümde dikiş ve bulanıklık getirdi). Video yalnızca fit.VIDEO_VIEW_WEIGHT > 0 iken işlenir
-# (NOSE3D_VIDEO_FIT_WEIGHT; dokudaki kareler fit kameralarını kullanır).
+# ±45/yan görünümde dikiş ve bulanıklık getirdi). Dokudaki kareler fit kameralarını kullanır: yalnızca
+# fit.VIDEO_VIEW_WEIGHT > 0 iken etkilidir.
 VIDEO_TEXTURE_WEIGHT = float(os.environ.get("NOSE3D_VIDEO_TEXTURE_WEIGHT", "0"))
 VIDEO_UNUSABLE_TR = "Video kullanılamadı, sadece fotoğraflar kullanıldı"
 TEXTURE_SIZE = 1024
@@ -319,7 +319,7 @@ async def reconstruct(
 
     with timer.step("video"):
         video_images: dict[str, np.ndarray] = {}
-        if video_bytes and fit_mod.VIDEO_VIEW_WEIGHT > 0:  # dokudaki video kareleri fit kameralarını gerektirir
+        if video_bytes:  # yüklenen video her zaman işlenir (kullanılamazsa uyarı); fit ağırlığı 0 ise fit onu atlar
             vv = _attempt("video_frames.extract_views", warnings, _video_views, video_bytes, out_dir, models, dets)
             if vv is not None and vv.usable:
                 dets.update(vv.dets)
@@ -328,8 +328,6 @@ async def reconstruct(
             else:
                 log.warning("video kullanılamadı: %s", None if vv is None else vv.report.get("reason"))
                 warnings.append(VIDEO_UNUSABLE_TR)
-        elif video_bytes:
-            log.info("video alındı, NOSE3D_VIDEO_FIT_WEIGHT=0 → kullanılmadı")
 
     with timer.step("fit"):
         fit = None

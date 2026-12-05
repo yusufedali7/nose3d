@@ -50,9 +50,9 @@ FAR_SIDE_X = 0.02  # m; ±45°'de uzak yanaktaki (|x| > bu) noktalar atılır
 STEPS_RIGID, STEPS_SHAPE100, STEPS_SHAPE300 = 60, 150, 50
 FOCAL_PRIOR = 1e-3  # (log f − log f0)²
 VIDEO_PREFIX = "video_"  # video_frames.extract_views görünümleri: tek ortak odak, düşük ağırlık
-# Fotoğraf görünümü = 1; 0 → video fit'e girmez (varsayılan). p05'te (tek videolu kişi) her ağırlıkta (0.1–1)
-# left90 fotoğrafının px hatası arttı (+0.05…+0.42; diğer 3 foto iyileşti) → kural gereği kapalı.
-VIDEO_VIEW_WEIGHT = float(os.environ.get("NOSE3D_VIDEO_FIT_WEIGHT", "0"))
+# Fotoğraf görünümü = 1; 0 → video fit'e girmez. Varsayılan 0.25 (video bonusu): p05'te (tek videolu kişi)
+# ön/±45 px hatası 0.06–0.21 düştü, left90 +0.13 px arttı, şekil farkı ≤ 1.3 mm; daha yüksek ağırlıkta left90 daha çok bozuluyor.
+VIDEO_VIEW_WEIGHT = float(os.environ.get("NOSE3D_VIDEO_FIT_WEIGHT", "0.25"))
 W_NOSE = W_EYE_MOUTH = SHAPE_PRIOR = 0.0
 SHAPE_COMPONENTS = 100
 FIT_PRESET = ""
