@@ -27,7 +27,7 @@ def setup():
 
     def shot(yaw):
         R = Rotation.from_rotvec(_rvec_from_euler(yaw, 0, 0)).as_matrix()
-        return render(V, fl.faces, vertex_colors(fl, V), Camera(R, np.array([0, 0, -0.6]), 900.0, (768, 576)))
+        return render(V, fl.faces, vertex_colors(fl, V), Camera.from_head_pose(R, np.array([0, 0, -0.6]), 900.0, (768, 576)))
 
     return Landmarks(ASSETS, fl.mp_landmark_indices), shot
 

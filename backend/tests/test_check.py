@@ -27,7 +27,7 @@ def shot():
 
     def f(yaw):
         R = Rotation.from_rotvec(_rvec_from_euler(yaw, 0, 0)).as_matrix()
-        return render(V, fl.faces, cols, Camera(R, np.array([0, 0, -0.5]), 900.0, (768, 576)))
+        return render(V, fl.faces, cols, Camera.from_head_pose(R, np.array([0, 0, -0.5]), 900.0, (768, 576)))
 
     return f
 

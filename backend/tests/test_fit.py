@@ -32,7 +32,7 @@ def synth():
     dets = {}
     for view, yaw in VIEW_YAW_DEG.items():
         R = Rotation.from_rotvec(_rvec_from_euler(yaw, 0, 0)).as_matrix()
-        dets[view] = lm.detect(render(V, fl.faces, vertex_colors(fl, V), Camera(R, np.array([0, -0.01, -0.6]), 900.0, (768, 576))))
+        dets[view] = lm.detect(render(V, fl.faces, vertex_colors(fl, V), Camera.from_head_pose(R, np.array([0, -0.01, -0.6]), 900.0, (768, 576))))
     return fl, dets
 
 
@@ -57,9 +57,9 @@ def test_cameras_and_frame(synth):
     assert np.abs(eyes).max() < 1e-5  # orijin gözlerin ortası
     assert res.vertices[fl.masks["nose"], 2].max() > 0.03  # burun +Z
     for view, cam in res.cameras.items():
-        # glTF kamerası: kafa kameranın önünde (−Z); right45'te kafa +Y etrafında pozitif dönmüş
-        assert cam.t[2] < -0.2
-        yaw = np.degrees(np.arctan2(cam.R[0, 2], cam.R[2, 2]))  # R = R_head; Ry: atan2(R02, R22)
+        # OpenCV kamerası: kafa kameranın önünde (+Z); right45'te kafa +Y etrafında pozitif dönmüş
+        assert cam.t[2] > 0.2
+        yaw = cam.yaw_deg
         assert abs(yaw - {"front": 0, "right45": 45, "left45": -45}[view]) < 12
 
 

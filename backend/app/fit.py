@@ -4,11 +4,11 @@ Sahibi: A
 
 Kamera: iğne deliği (pinhole), çözünürlük grubu başına ortak odak uzaklığı f (piksel, optimize edilir),
 asal nokta görüntü merkezi. Görünüm başına dönme + öteleme.
-DIŞA VERİLEN `Camera` glTF/OpenGL kuralındadır (texture.py ile aynı, B ile sözleşme):
-  X_cam = R @ X_head + t,  kamera −Z'ye bakar,  u = W/2 + f·x/(−z),  v = H/2 − f·y/(−z)
+DIŞA VERİLEN `Camera` OpenCV kuralındadır (texture.py / main.py ile aynı, B ile sözleşme):
+  X_cv = R @ X_head + t  (x sağ, y aşağı, z ileri; z > 0 kameranın önü),  u = W/2 + f·x/z,  v = H/2 + f·y/z
   X_head: normalize kafa çerçevesi (metre, Y yukarı, Z öne, +X kişinin solu, orijin gözlerin ortası)
-R, kafanın kamera çerçevesindeki dönüşüdür: yaw>0 → kişinin sağ yanağı görünür (right45 ≈ +45°).
-(İçeride optimizasyon OpenCV çerçevesinde yapılır; çıkışta FLIP ile çevrilir.)
+R = FLIP · R_head; R_head kafanın (GL benzeri) kamera çerçevesindeki dönüşüdür: yaw>0 → kişinin sağ
+yanağı görünür (right45 ≈ +45°). `Camera.R_head`, `Camera.yaw_deg`, `Camera.from_head_pose` yardımcıdır.
 
 Not — global ölçek: perspektif izdüşümde (k·X, k·t) aynı görüntüyü verir; ölçek fotoğraflardan
 gözlemlenemez. Bu yüzden ölçek 1'de sabittir, boyut şekil β'ya kalır; metrik ölçek scale.py (B) işidir.
@@ -42,7 +42,7 @@ FOCAL_PRIOR = 1e-3  # (log f − log f0)²
 
 @dataclass
 class Camera:
-    """Görünüm başına kamera: dönme R (3x3), öteleme t (3,), odak uzaklığı (piksel). glTF/OpenGL kuralı."""
+    """Görünüm başına kamera: dönme R (3x3), öteleme t (3,), odak uzaklığı (piksel). OpenCV kuralı."""
 
     R: np.ndarray
     t: np.ndarray
@@ -53,8 +53,24 @@ class Camera:
         """(N, 3) kafa çerçevesi → (N, 2) piksel (x sağ, y aşağı)."""
         Xc = X @ self.R.T + self.t
         H, W = self.image_size
-        d = -Xc[:, 2]
-        return np.stack([W / 2 + self.focal * Xc[:, 0] / d, H / 2 - self.focal * Xc[:, 1] / d], 1)
+        d = Xc[:, 2]
+        return np.stack([W / 2 + self.focal * Xc[:, 0] / d, H / 2 + self.focal * Xc[:, 1] / d], 1)
+
+    @classmethod
+    def from_head_pose(cls, R_head, t_gl, focal: float, image_size) -> "Camera":
+        """GL benzeri (R_head, t; kamera −Z'ye bakar) pozdan OpenCV kamerası kurar (sentetik render/test için)."""
+        return cls(FLIP @ np.asarray(R_head, float), FLIP @ np.asarray(t_gl, float), float(focal), tuple(image_size))
+
+    @property
+    def R_head(self) -> np.ndarray:
+        """Kafa dönüşü (FLIP · R)."""
+        return FLIP @ self.R
+
+    @property
+    def yaw_deg(self) -> float:
+        """Baş yaw'ı (derece); > 0 → kişinin sağ yanağı görünür."""
+        Rh = self.R_head
+        return float(np.degrees(np.arctan2(Rh[0, 2], Rh[2, 2])))
 
     def to_dict(self) -> dict:
         return {"R": self.R.tolist(), "t": self.t.tolist(), "focal": self.focal, "image_size": list(self.image_size)}
@@ -247,9 +263,9 @@ def fit_detections(flame, dets: dict, debug_dir: Path | None = None, images: dic
     with torch.no_grad():
         V0, _ = prob.head()
         _, err2 = prob.loss()
-    with torch.no_grad():  # OpenCV → glTF/OpenGL: R_gl = FLIP·R_cv = R_head, t_gl = FLIP·t_cv
-        R = _rodrigues(prob.rvec).cpu().numpy()
-        t = (torch.cat([prob.txy, torch.exp(prob.log_z)[:, None]], 1) @ prob.flip).cpu().numpy()
+    with torch.no_grad():  # OpenCV kamerası: R_cv = FLIP·R_head, t_cv = (tx, ty, z)
+        R = FLIP[None] @ _rodrigues(prob.rvec).cpu().numpy()
+        t = torch.cat([prob.txy, torch.exp(prob.log_z)[:, None]], 1).cpu().numpy()
     fs = torch.exp(prob.log_f)[prob.group].detach().cpu().numpy()
     w = prob.w.cpu().numpy() > 0
     err = np.sqrt(err2.cpu().numpy())
@@ -301,7 +317,7 @@ def warmup_fit(flame) -> None:
     for v, yaw in VIEW_YAW_DEG.items():
         from scipy.spatial.transform import Rotation
 
-        cam = Camera(Rotation.from_rotvec(_rvec_from_euler(yaw, 0, 0)).as_matrix(), np.array([0, 0, -0.6]), 1000.0, (1024, 768))
+        cam = Camera.from_head_pose(Rotation.from_rotvec(_rvec_from_euler(yaw, 0, 0)).as_matrix(), np.array([0, 0, -0.6]), 1000.0, (1024, 768))
         dets[v] = _det_from_points(cam.project(L), np.zeros(len(L)), (1024, 768), (yaw, 0.0, 0.0))
     global STEPS_RIGID, STEPS_SHAPE100, STEPS_SHAPE300
     saved = STEPS_RIGID, STEPS_SHAPE100, STEPS_SHAPE300

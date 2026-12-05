@@ -50,7 +50,7 @@ def evaluate(flame, fit, det, view, image, out_png, pose_mode, nose_l):
         V = torch.as_tensor(res.vertices, dtype=torch.float32, device=flame.device)[None]
         L = flame.landmarks(V)[0].cpu().numpy()
     proj = cam.project(L)
-    yaw = np.degrees(np.arctan2(cam.R[0, 2], cam.R[2, 2]))
+    yaw = cam.yaw_deg
     vis = visible_mask(flame, yaw)
     err = np.linalg.norm(proj - det.points105, axis=1)
     idx = {int(m): i for i, m in enumerate(flame.mp_landmark_indices)}

@@ -58,14 +58,14 @@ def nose_bumps(flame, V: np.ndarray, rng, amp: float) -> np.ndarray:
 def render(V: np.ndarray, faces: np.ndarray, colors: np.ndarray, cam: Camera) -> np.ndarray:
     H, W = cam.image_size
     Xc = V @ cam.R.T + cam.t
-    depth = -Xc[:, 2]  # glTF kamera −Z'ye bakar
+    depth = Xc[:, 2]  # OpenCV kamera +Z'ye bakar
     uv = cam.project(V)
     fn = np.cross(V[faces[:, 1]] - V[faces[:, 0]], V[faces[:, 2]] - V[faces[:, 0]])
     vn = np.zeros_like(V)
     for k in range(3):
         np.add.at(vn, faces[:, k], fn)
     vn /= np.linalg.norm(vn, axis=1, keepdims=True) + 1e-12
-    light = cam.R.T @ np.array([-0.3, -0.4, 1.0])  # kameradan (+z_cam), biraz alt-soldan
+    light = cam.R_head.T @ np.array([-0.3, -0.4, 1.0])  # kameradan (GL +z_cam), biraz alt-soldan
     light /= np.linalg.norm(light)
     shade = colors * (0.35 + 0.65 * np.clip(vn @ light, 0, 1))[:, None]
     img = np.empty((H, W, 3)); img[:] = BG
@@ -122,7 +122,7 @@ def main() -> None:
         from scipy.spatial.transform import Rotation
 
         R = Rotation.from_rotvec(_rvec_from_euler(yaw, rng.normal(0, 3), rng.normal(0, 2))).as_matrix()
-        cam = Camera(R, np.array([rng.normal(0, 0.005), -0.015, -0.6]), f, (H, W))
+        cam = Camera.from_head_pose(R, np.array([rng.normal(0, 0.005), -0.015, -0.6]), f, (H, W))
         Image.fromarray(render(V, flame.faces, colors, cam)).save(args.out / f"{view}.png")
         truth["cameras"][view] = cam.to_dict()
     truth["vertices"] = V.tolist()  # gerçek kafa (β + burun tümsekleri), normalize çerçeve
@@ -133,7 +133,7 @@ def main() -> None:
         for view, yaw in {"right90": 90.0, "left90": -90.0}.items():
             yaw += rng.normal(0, 4)  # gerçek profil fotoğrafları tam 90° değildir
             R = Rotation.from_rotvec(_rvec_from_euler(yaw, rng.normal(0, 3), rng.normal(0, 2))).as_matrix()
-            cam = Camera(R, np.array([rng.normal(0, 0.01), 0.0, -0.7]), 1.0 * Hp, (Hp, Wp))
+            cam = Camera.from_head_pose(R, np.array([rng.normal(0, 0.01), 0.0, -0.7]), 1.0 * Hp, (Hp, Wp))
             Image.fromarray(render(V, flame.faces, colors, cam)).save(args.out / f"{view}.png")
             truth["cameras"][view] = cam.to_dict()
     (args.out / "truth.json").write_text(json.dumps(truth), encoding="utf-8")
