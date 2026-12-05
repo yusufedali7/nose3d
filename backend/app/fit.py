@@ -108,6 +108,28 @@ def visible_mask(flame, yaw_deg: float) -> np.ndarray:
     return np.ones_like(x, dtype=bool)
 
 
+SWAP_MIN_YAW_DEG = 15.0  # MediaPipe bu kadar net ters yöndeyse dosya adları ters (sağ ↔ sol) sayılır
+
+
+def init_yaw(view: str, mp_yaw: float) -> float:
+    """Görünüm başına başlangıç yaw'ı ve görünür taraf seçimi (visible_mask) için yaw.
+
+    - Ad bilinmiyor (ör. right90/left90): MediaPipe'ın yaw'ı.
+    - MediaPipe, adın yaw'ına 30°'den yakın: MediaPipe'ın yaw'ı (gerçek çekim açısı).
+    - MediaPipe net biçimde TERS yönde (|yaw| ≥ 15°, işaret farklı): dosya adları ters → MediaPipe'ın yaw'ı.
+      Eskiden adınki (±45) kullanılıyordu: görünür taraf maskesi yanlış yanağı seçiyordu.
+    - Diğer (aynı yönde ama çok farklı, ör. 45 adına 80): MediaPipe güvenilmez, adın yaw'ı.
+    """
+    named = VIEW_YAW_DEG.get(view)
+    if named is None or abs(mp_yaw - named) < 30:
+        return mp_yaw
+    if named != 0 and abs(mp_yaw) >= SWAP_MIN_YAW_DEG and np.sign(mp_yaw) != np.sign(named):
+        log.warning("fit: %s fotoğrafı ters yöne bakıyor (MediaPipe yaw %.0f°): sağ/sol dosya adları ters olabilir",
+                    view, mp_yaw)
+        return mp_yaw
+    return named
+
+
 def _rvec_from_euler(yaw: float, pitch: float, roll: float) -> np.ndarray:
     from scipy.spatial.transform import Rotation
 
@@ -137,8 +159,7 @@ class _Problem(torch.nn.Module):
         tgt, wts, size, centers = [], [], [], []
         for v in views:
             d = dets[v]
-            # MediaPipe'ın kendi yaw'ı; bilinen görünümde 30°'den fazla saparsa görünüm adınınki
-            yaw = d.yaw if abs(d.yaw - VIEW_YAW_DEG.get(v, d.yaw)) < 30 else VIEW_YAW_DEG[v]
+            yaw = init_yaw(v, d.yaw)
             vis = visible_mask(flame, yaw)
             tgt.append(d.points105)
             wts.append(w * vis * (1.0 if lmk_mask is None else lmk_mask))
