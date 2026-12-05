@@ -85,14 +85,13 @@ def test_reconstruct_real_path_with_fake_flame(client, monkeypatch):
         return SimpleNamespace(vertices=v, cameras={"front": front_camera()}, steps_ms={}, px_error={})
 
     monkeypatch.setattr(main.fit_mod, "fit_detections", fake_fit_detections, raising=False)
-    # nose_refine ve nose_regions bu dalda hâlâ NotImplementedError → STUB uyarısı, çökme yok
+    # nose_refine / nose_regions hazır değilse STUB olur, hazırsa çalışır; ikisinde de çökme ve HATA yok
 
     r = client.post("/reconstruct", files=files(jpg(gradient_image())))
     assert r.status_code == 200, r.text
     body = r.json()
     w = " | ".join(body["warnings"])
     assert "fit" not in w and "doku" not in w and "HATA" not in w and "ölçek" not in w, w
-    assert "STUB: nose_refine.refine_nose" in w and "STUB: nose_regions.build_nose_regions" in w
     assert calls["flame"] is flame and calls["views"] == sorted(REQUIRED) and calls["images"] == sorted(REQUIRED)
 
     out = main.OUTPUTS_DIR / body["model_id"]
