@@ -7,3 +7,5 @@ numpy
 scipy
 trimesh
 pillow
+jsonschema
+pillow-heif
