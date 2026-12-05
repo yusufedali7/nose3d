@@ -1,9 +1,9 @@
-import { Component, Suspense, forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { Component, Suspense, forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { Center, Line, OrbitControls, useGLTF } from '@react-three/drei'
-import { Mesh } from 'three'
-import type { Object3D, Vector3 } from 'three'
+import { Mesh, NoToneMapping, Vector3 } from 'three'
+import type { Object3D } from 'three'
 import { createSceneEdit } from '../tools/deform'
 import type { NoseRegions, NoseView } from '../tools/types'
 
@@ -34,26 +34,38 @@ interface ViewerStatus {
 
 const EMPTY_VALUES: Record<string, number> = {}
 
+// Kafa çerçevesi: +X = kişinin SOLU, Y yukarı, Z öne → "sağ" görünümler −X tarafında (kişinin sağ yanağı görünür).
+// Kamera konumu hedefe göre ofsettir; alt görünüm burna (pronasale) bakar, diğerleri kafa merkezine.
 const VIEW_CAMERAS: Record<NoseView, [number, number, number]> = {
   front: [0, 0, 0.5],
-  right45: [0.35, 0, 0.35],
-  right90: [0.5, 0, 0],
-  left45: [-0.35, 0, 0.35],
-  left90: [-0.5, 0, 0],
-  bottom: [0, -0.5, 0],
+  right45: [-0.35, 0, 0.35],
+  right90: [-0.5, 0, 0],
+  left45: [0.35, 0, 0.35],
+  left90: [0.5, 0, 0],
+  bottom: [0, -0.35, 0.25],
 }
+const ORIGIN: [number, number, number] = [0, 0, 0]
 
-function CameraPreset({ view, enabled }: { view: NoseView; enabled: boolean }) {
+function CameraPreset({
+  view,
+  enabled,
+  noseTarget = null,
+}: {
+  view: NoseView
+  enabled: boolean
+  noseTarget?: [number, number, number] | null
+}) {
   const camera = useThree((state) => state.camera)
+  const [tx, ty, tz] = view === 'bottom' && noseTarget ? noseTarget : ORIGIN
   const [x, y, z] = VIEW_CAMERAS[view]
 
   useEffect(() => {
-    camera.position.set(x, y, z)
-    camera.lookAt(0, 0, 0)
+    camera.position.set(tx + x, ty + y, tz + z)
+    camera.lookAt(tx, ty, tz)
     camera.updateProjectionMatrix()
-  }, [camera, x, y, z])
+  }, [camera, x, y, z, tx, ty, tz])
 
-  return <OrbitControls makeDefault target={[0, 0, 0]} enableDamping enabled={enabled} />
+  return <OrbitControls makeDefault target={[tx, ty, tz]} enableDamping enabled={enabled} />
 }
 
 function ViewerContents({
@@ -113,12 +125,28 @@ function ViewerContents({
     }
   }, [edit, sceneRef, onStatus])
 
+  // <Center> modeli sınırlayıcı kutu merkezine taşır; burun hedefi = pronasale − kutu merkezi.
+  const [boxCenter, setBoxCenter] = useState<Vector3 | null>(null)
+  const handleCentered = useCallback(({ center }: { center: Vector3 }) => {
+    setBoxCenter((prev) => (prev && prev.distanceTo(center) < 1e-4 ? prev : center.clone()))
+  }, [])
+  const pronasale = edit.landmarks.pronasale
+  const noseTarget = useMemo<[number, number, number] | null>(
+    () => (pronasale && boxCenter
+      ? [pronasale.x - boxCenter.x, pronasale.y - boxCenter.y, pronasale.z - boxCenter.z]
+      : null),
+    [pronasale, boxCenter],
+  )
   const lengthLine = getLine(edit.landmarks, 'nasion', 'pronasale')
   const widthLine = getLine(edit.landmarks, 'alare_l', 'alare_r')
   return (
     <>
-      <CameraPreset view={view} enabled={controlsEnabled} />
-      <Center>
+      <CameraPreset view={view} enabled={controlsEnabled} noseTarget={noseTarget} />
+      {/* cacheKey + sabit onCentered: kutu yalnızca model değişince hesaplanır; burun düzenlemesi kafayı kaydırmaz. */}
+      <Center
+        cacheKey={source}
+        onCentered={handleCentered}
+      >
         <group>
           <primitive object={edit.scene} dispose={null} />
           {showMeasurements && lengthLine && <Line points={lengthLine} color="#c27f5d" lineWidth={2} />}
@@ -216,14 +244,15 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
       <div className="viewer-root">
         <Canvas
           camera={{ position: VIEW_CAMERAS[view], fov: 35, near: 0.01, far: 10 }}
-          gl={{ antialias: true, preserveDrawingBuffer: true }}
+          gl={{ antialias: true, preserveDrawingBuffer: true, toneMapping: NoToneMapping }}
           onCreated={({ gl }) => {
             canvasRef.current = gl.domElement
           }}
         >
           <color attach="background" args={['#f5f1ed']} />
-          <ambientLight intensity={0.75} />
-          <directionalLight position={[0.5, 1, 1]} intensity={1.2} />
+          {/* Ton eşleme yok: dokunun fotoğraf renkleri korunur; yumuşak ışık (pürüzlülük 1, metalik 0). */}
+          <hemisphereLight args={['#ffffff', '#d9cfc7', 1.6]} />
+          <directionalLight position={[0, 0.4, 1]} intensity={0.9} />
           <Suspense fallback={null}>
             {placeholder ? (
               <>

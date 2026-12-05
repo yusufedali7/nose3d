@@ -1,11 +1,13 @@
 export type NoseView = 'front' | 'right45' | 'right90' | 'left45' | 'left90' | 'bottom'
 export type NoseToolUnit = 'mm' | 'deg' | '%'
 
+// Sözleşme ek alanları (lib/noseTools ile aynı): rotate → pivot_vertex (subnasale) + axis;
+// sapma (%) → offsets_m (vertices ile aynı uzunlukta, 100 %'deki x kayması, metre).
 export type NoseToolDirection =
-  | { type: 'axis'; axis: [number, number, number] }
+  | { type: 'axis'; axis: [number, number, number]; offsets_m?: number[] }
   | { type: 'normal' }
   | { type: 'radial_x' }
-  | { type: 'rotate' }
+  | { type: 'rotate'; axis?: [number, number, number]; pivot_vertex?: number }
 
 export interface NoseTool {
   id: string
@@ -147,6 +149,12 @@ export function parseNoseRegions(value: unknown): NoseRegions | null {
         const axis = parseNumberArray(rawTool.direction.axis)
         if (!axis || axis.length !== 3) return null
         direction = { type: 'axis', axis: [axis[0], axis[1], axis[2]] }
+        if (rawTool.direction.offsets_m !== undefined) {
+          const offsets = parseNumberArray(rawTool.direction.offsets_m)
+          if (!offsets || offsets.length !== vertices.length) return null
+          direction.offsets_m = offsets
+        }
+        if (rawTool.unit === '%' && !direction.offsets_m) return null
         break
       }
       case 'normal':
@@ -155,9 +163,14 @@ export function parseNoseRegions(value: unknown): NoseRegions | null {
       case 'radial_x':
         direction = { type: 'radial_x' }
         break
-      case 'rotate':
-        direction = { type: 'rotate' }
+      case 'rotate': {
+        const pivot = rawTool.direction.pivot_vertex ?? landmarks.subnasale
+        if (!isVertexIndex(pivot)) return null
+        const axis = rawTool.direction.axis === undefined ? [-1, 0, 0] : parseNumberArray(rawTool.direction.axis)
+        if (!axis || axis.length !== 3) return null
+        direction = { type: 'rotate', axis: [axis[0], axis[1], axis[2]], pivot_vertex: pivot }
         break
+      }
       default:
         return null
     }

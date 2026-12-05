@@ -3,6 +3,9 @@ import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import type { Object3D } from 'three'
 import { displayToolUnit } from '../tools/types'
 import type { NoseRegions } from '../tools/types'
+import { buildChangesJson } from '../lib/noseTools'
+
+const EMPTY_REGIONS: NoseRegions = { version: 1, units: 'meters', vertex_count: 5023, landmarks: {}, tools: [] }
 
 export interface ChangeEntry {
   t: number
@@ -19,23 +22,19 @@ function saveBlob(blob: Blob, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+/** Değişiklik JSON'u (contracts/changes.schema.json + Türkçe etiketli `edits`): lib/noseTools `buildChangesJson`. */
 export function downloadChanges(
   modelId: string,
   regions: NoseRegions | null,
   values: Record<string, number>,
   history: ChangeEntry[],
 ) {
-  const units = Object.fromEntries((regions?.tools ?? []).map((tool) => [tool.id, tool.unit]))
-  const tools = Object.fromEntries(
-    Object.entries(values).filter(([id]) => id in units),
-  )
-  const content = {
-    model_id: modelId,
-    exported_at: new Date().toISOString(),
-    tools,
-    units: Object.fromEntries(Object.keys(tools).map((id) => [id, units[id]])),
-    history,
+  const edits: Record<string, number> = {}
+  for (const tool of regions?.tools ?? []) {
+    const value = values[tool.id]
+    if (value !== undefined && value !== tool.default) edits[tool.id] = value
   }
+  const content = buildChangesJson(modelId, regions ?? EMPTY_REGIONS, edits, history)
   saveBlob(
     new Blob([JSON.stringify(content, null, 2)], { type: 'application/json' }),
     `nose3d-${modelId}-changes.json`,
