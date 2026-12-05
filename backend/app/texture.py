@@ -27,7 +27,7 @@ import numpy as np
 
 DEFAULT_SKIN_RGB = np.array([190.0, 150.0, 130.0])
 NOSTRIL_NY = -0.3  # burun maskesinde bu değerden aşağı bakan normal → burun deliği bölgesi (yalnızca ön foto)
-NOSTRIL_RGB = np.array([55, 38, 34], dtype=np.uint8)  # ön fotoğrafın görmediği burun deliği texel'leri (sabit koyu)
+NOSTRIL_RGB = np.array([55, 38, 34], dtype=np.uint8)  # yedek: burun deliği texel'inin yakınında ön fotoğrafın gördüğü komşu yoksa
 
 
 @dataclass
@@ -143,6 +143,8 @@ def bake_texture(
     nose: np.ndarray | None = None,
     timings: dict | None = None,
     view_weights: dict[str, float] | None = None,
+    low_conf_weight: float = 0.5,
+    low_conf_sigma: float = 10.0,
 ):
     """Fotoğraflardan (size, size, 3) uint8 RGB doku üretir (v2: çok görünüm).
 
@@ -166,8 +168,13 @@ def bake_texture(
             verilirse göz küreleri yalnızca `reference_view` (ön) fotoğrafından renk alır.
         nose: burun maskesi vertex indeksleri; maskenin aşağı bakan yüzeyi (n_y < NOSTRIL_NY: burun
             delikleri, kolumella altı, kanat tabanı) yalnızca ön fotoğraftan renk alır; ön fotoğrafın
-            görmediği kısmı sabit koyu renk (NOSTRIL_RGB) olur, komşu renkler içeri sızmaz.
+            görmediği kısmı, bölgede ön fotoğrafın GÖRDÜĞÜ komşu texel'lerden doldurulur (yan foto rengi sızmaz;
+            sabit koyu leke yok). Yakında görülen komşu yoksa NOSTRIL_RGB.
         timings: verilirse adım adım ms yazılır.
+        low_conf_weight: toplam görünüm ağırlığı bunun altındaki texel'ler (hiçbir kameranın iyi görmediği
+            çene altı, boyun) UV'de yumuşatılmış harmanla karıştırılır: yan görünümler orada sert el değiştirip
+            dikiş bırakmasın. 0 = kapalı. Göz ve burun deliği texel'leri etkilenmez.
+        low_conf_sigma: bu yumuşatmanın UV'deki genişliği (texel).
         view_weights: görünüm → ağırlık çarpanı (varsayılan 1; ör. video kareleri 0.5). Göz/burun deliği
             texel'leri zaten yalnızca `reference_view`'dan renk alır.
     """
@@ -247,8 +254,11 @@ def bake_texture(
     mask = np.zeros((S, S), dtype=bool)
     tex.reshape(-1, 3)[cov_idx[seen]] = acc[seen] / wsum[seen, None]
     mask.ravel()[cov_idx[seen]] = True
+    if low_conf_weight > 0:
+        _smooth_low_confidence(tex, wsum, seen & ~front_only, cov_idx, low_conf_weight, low_conf_sigma)
     out = fill_holes(tex, mask)
-    out.reshape(-1, 3)[cov_idx[nostril & ~seen]] = NOSTRIL_RGB
+    if (nostril & ~seen).any():
+        _fill_from_seen_neighbours(out, tex, cov_idx, nostril & seen, nostril & ~seen, NOSTRIL_RGB)
     clock("blend_fill")
 
     return (out, mask) if return_mask else out
@@ -263,6 +273,44 @@ class _Clock:
             now = time.perf_counter()
             self.sink[name] = round((now - self.t) * 1000)
             self.t = now
+
+
+def _fill_from_seen_neighbours(out, tex, cov_idx, source, target, fallback, sigma: float = 6.0) -> None:
+    """target texel'lerini, source texel'lerinin UV'de bulanık uzatılmış renginden doldurur (yerinde).
+
+    Burun deliği bölgesinde ön fotoğrafın görmediği texel'ler eskiden sabit koyu renkle boyanıyordu; kanat
+    yanlarında bu, ±45°'den keskin koyu leke olarak görünüyordu. Komşu ön-foto rengi delik kenarında koyu,
+    yanlarda ten rengidir. Yakında source yoksa (den küçük) fallback renge karışır.
+    """
+    S = out.shape[0]
+    m = np.zeros(S * S, dtype=np.float32)
+    m[cov_idx[source]] = 1.0
+    num = cv2.GaussianBlur((tex.reshape(-1, 3) * m[:, None]).reshape(S, S, 3).astype(np.float32), (0, 0), sigma).reshape(-1, 3)
+    den = cv2.GaussianBlur(m.reshape(S, S), (0, 0), sigma).ravel()
+    sel = cov_idx[target]
+    near = den[sel]
+    col = num[sel] / np.maximum(near, 1e-6)[:, None]
+    alpha = np.clip(near / 0.05, 0.0, 1.0)[:, None]
+    out.reshape(-1, 3)[sel] = np.clip(np.rint(alpha * col + (1 - alpha) * fallback), 0, 255).astype(np.uint8)
+
+
+def _smooth_low_confidence(tex, wsum, eligible, cov_idx, threshold, sigma) -> None:
+    """Düşük güvenli texel'lerde rengi UV'de yumuşatılmış harmanla karıştırır (yerinde).
+
+    Kameraların yalnızca sıyırarak gördüğü bölgelerde normalleştirilmiş harmanlama, iki yan görünüm arasında
+    bir texel içinde %100 → %0 el değiştirir (n·v = 0 kesimi) ve renk farkı dikiş olarak görünür.
+    alpha = toplam ağırlık / eşik: iyi görülen texel'ler (alpha = 1) değişmez.
+    """
+    S = tex.shape[0]
+    flat = tex.reshape(-1, 3)
+    m = np.zeros(S * S, dtype=np.float32)
+    m[cov_idx[eligible]] = 1.0
+    num = cv2.GaussianBlur((flat * m[:, None]).reshape(S, S, 3).astype(np.float32), (0, 0), sigma).reshape(-1, 3)
+    den = cv2.GaussianBlur(m.reshape(S, S), (0, 0), sigma).ravel()
+    sel = cov_idx[eligible]
+    alpha = np.clip(wsum[eligible] / threshold, 0.0, 1.0)[:, None]
+    smooth = num[sel] / np.maximum(den[sel], 1e-6)[:, None]
+    flat[sel] = alpha * flat[sel] + (1.0 - alpha) * smooth
 
 
 def _zbuffer_visible(xy_all, depth_all, depth_q, xy_q, ndv_q, focal, H, W, res, tol) -> np.ndarray:

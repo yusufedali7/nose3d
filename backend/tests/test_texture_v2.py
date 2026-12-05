@@ -71,7 +71,7 @@ def test_eyes_front_photo_only():
     assert np.abs(tex_all[texel(uv[side])].astype(float) - SIDE).max() <= 3  # göz değilse yan renk gelirdi
 
 
-def test_nostrils_front_photo_only_or_dark():
+def test_nostrils_front_photo_only_no_side_colour():
     v, f, uv = uv_sphere()
     side = (60, 200, 60)  # yeşil: ten ve koyu renkten açıkça ayrılır
     imgs = {"front": solid(FRONT), "right45": solid(side), "left45": solid(side)}
@@ -80,10 +80,9 @@ def test_nostrils_front_photo_only_or_dark():
     n = vertex_normals(v, f)
     down = np.where(n[:, 1] < NOSTRIL_NY - 0.05)[0]  # burun deliği bölgesi (aşağı bakan)
     got = np.array([tex[texel(uv[i])] for i in down], dtype=float)
-    to_front = np.abs(got - FRONT).max(1)
-    to_dark = np.abs(got - NOSTRIL_RGB).max(1)
-    assert ((to_front <= 3) | (to_dark <= 3)).all()  # ya ön foto ya sabit koyu; yan renk/sızıntı yok
-    assert (to_dark <= 3).any() and (to_front <= 3).any()
+    assert np.abs(got - side).max(1).min() > 40  # yan fotoğraf rengi burun deliğine hiç girmedi
+    seen = np.array([mask[texel(uv[i])] for i in down])
+    assert seen.any() and np.abs(got[seen] - FRONT).max() <= 3  # görülenler tam ön renk
     flat = int(np.argmax(v[:, 0] - 10 * np.abs(v[:, 1])))  # yatay, yana bakan (burun deliği değil) → yan renk alır
     assert np.abs(tex[texel(uv[flat])].astype(float) - side).max() <= 3
 
@@ -122,3 +121,45 @@ def test_flame_mean_mesh_three_views():
     _, mask_front = bake_texture(V, F, vt, ft, {"front": imgs["front"]}, {"front": cams["front"]}, raster=r, return_mask=True)
     assert mask.sum() > mask_front.sum()
     assert mask_front.any() and nose_tip >= 0
+
+
+def test_no_hard_seam_where_only_grazing_side_views_see():
+    """Çene altı benzeri bölge: ön görmüyor, iki yan kamera çok eğik → el değiştirme yumuşak olmalı (dikiş yok)."""
+    v, f, uv = uv_sphere()
+    r = rasterize_uv(uv, f, S)
+    cams = {"right45": yaw_camera(45), "left45": yaw_camera(-45)}
+    imgs = {"right45": solid((40, 200, 40)), "left45": solid((40, 80, 240))}
+    tex, mask = bake_texture(v, f, uv, f, imgs, cams, raster=r, return_mask=True, color_match=False)
+    n = vertex_normals(v, f)
+    # alt kapak (aşağı bakan, iki yan kameranın da ancak sıyırarak gördüğü bölge), ön yarı
+    bottom = (n[:, 1] < -0.6) & (v[:, 2] > 0)
+    rows = sorted({texel(uv[i])[0] for i in np.where(bottom)[0]})
+    t = tex.astype(float)
+    jumps = [np.abs(t[row, c + 1] - t[row, c]).max() for row in rows for c in range(S // 4, 3 * S // 4)
+             if mask[row, c] and mask[row, c + 1]]
+    assert jumps and max(jumps) < 40, f"orta hatta sert renk sıçraması: {max(jumps):.0f}"
+
+
+def test_unseen_nostril_texels_take_neighbouring_front_colour_not_fixed_dark():
+    """Ön fotoğrafın görmediği ama görülen delik kenarına bitişik texel'ler sabit koyu leke olmamalı
+    (kanat yanları); görülen hiçbir şeye yakın olmayanlar (gerçek delik içi) yedek koyu renkte kalır."""
+    from scipy.ndimage import distance_transform_edt
+
+    v, f, uv = uv_sphere()
+    r = rasterize_uv(uv, f, S)
+    imgs = {"front": solid(FRONT), "right45": solid((60, 200, 60)), "left45": solid((60, 200, 60))}
+    tex, mask = bake_texture(v, f, uv, f, imgs, SIDE_CAMS, raster=r, return_mask=True,
+                             color_match=False, nose=np.arange(len(v)))
+    # texel başına normal (bake ile aynı tanım) → burun deliği bölgesi texel ızgarasında
+    cov = r.face_id >= 0
+    vn = vertex_normals(v, f)
+    nt = np.zeros((S, S, 3))
+    nt[cov] = np.einsum("nk,nkj->nj", r.bary[cov].astype(float), vn[f[r.face_id[cov]]])
+    nt /= np.maximum(np.linalg.norm(nt, axis=2, keepdims=True), 1e-12)
+    nostril = cov & (nt[..., 1] < NOSTRIL_NY)
+    seen, unseen = nostril & mask, nostril & ~mask
+    dist = distance_transform_edt(~seen)  # her texel'in görülen burun deliği texel'ine uzaklığı
+    near, far = unseen & (dist <= 4), unseen & (dist >= 60)
+    assert near.sum() > 20 and far.sum() > 20
+    assert np.abs(tex[near].astype(float) - FRONT).max() <= 25, "görülen kenara bitişik texel ön renk almadı"
+    assert np.abs(tex[far].astype(float) - NOSTRIL_RGB).max() <= 3
