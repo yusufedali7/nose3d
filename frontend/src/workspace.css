@@ -109,8 +109,8 @@
   height: 8px;
   flex: 0 0 auto;
   border-radius: 50%;
-  background: var(--success);
-  box-shadow: 0 0 0 4px var(--success-soft);
+  background: #9aa52a;
+  box-shadow: 0 0 0 4px var(--lime-soft);
 }
 
 .workspace-summary details {
@@ -309,7 +309,7 @@
 }
 
 .dim-red {
-  stroke: var(--accent);
+  stroke: var(--sky);
   color: var(--accent);
 }
 
@@ -329,7 +329,7 @@
 
 .dim-label {
   fill: currentColor;
-  stroke: #efe7dc;
+  stroke: #f6f8d6;
   stroke-width: 4px;
   stroke-linejoin: round;
   paint-order: stroke;

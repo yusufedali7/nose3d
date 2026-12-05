@@ -67,10 +67,10 @@ export function DimensionSvg({
     <svg className="dimension-overlay" aria-hidden="true">
       <defs>
         <marker id={arrowRed} viewBox="0 0 10 10" refX="10" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
-          <path d="M0 1.5 L10 5 L0 8.5 Z" fill="#1492bd" />
+          <path d="M0 1.5 L10 5 L0 8.5 Z" fill="#53a2c7" />
         </marker>
         <marker id={arrowInk} viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
-          <path d="M0 1.5 L10 5 L0 8.5 Z" fill="#23272b" />
+          <path d="M0 1.5 L10 5 L0 8.5 Z" fill="#1d2742" />
         </marker>
       </defs>
       {values.lengthMm !== null && (

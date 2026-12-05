@@ -4,15 +4,11 @@
  * Renkler index.css'teki ortak değişkenlerden gelir; çizimler --lp-* üzerinden boyanır.
  */
 .lp {
-  --lp-ink: var(--ink);
-  --lp-pencil: var(--pencil);
-  --lp-red: var(--accent);
-  --lp-paper: #f7f2eb;
-  --lp-line: var(--rule-strong);
-  --lp-mono: var(--font-mono);
   --lp-pad: clamp(18px, 4.4vw, 64px);
 
-  min-height: 100%;
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
   color: var(--ink);
   background: var(--stage-bg);
   background-attachment: fixed;
@@ -65,7 +61,7 @@
   border-color: transparent;
   color: var(--on-accent);
   background: var(--accent);
-  box-shadow: 0 12px 32px rgb(20 146 189 / 28%);
+  box-shadow: 0 12px 32px rgb(50 78 144 / 28%);
 }
 
 .lp-btn-red:hover {
@@ -78,14 +74,10 @@
   font-size: 14.5px;
 }
 
-.lp-btn-large {
-  min-height: 62px;
-  padding: 0 52px;
-  font-size: 18px;
-}
 
 /* ---------- Üst çubuk ---------- */
 .lp-bar {
+  width: 100%;
   position: sticky;
   z-index: 10;
   top: 0;
@@ -128,182 +120,33 @@
   font-size: 13px;
 }
 
-.lp-bar nav {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 4px 4px 12px;
-  border: 1px solid var(--glass-border);
-  border-radius: 999px;
-  background: var(--glass);
-  box-shadow: var(--shadow-sm);
-  font-size: 14.5px;
-  backdrop-filter: var(--blur);
-}
-
-.lp-bar nav a {
-  padding: 8px 14px;
-  border-radius: 999px;
-  color: var(--pencil);
-  font-weight: 600;
-  text-decoration: none;
-  transition: color 150ms ease, background 150ms ease;
-}
-
-.lp-bar nav a:hover {
-  color: var(--ink);
-  background: rgb(255 255 255 / 70%);
-}
-
-.lp-bar nav .lp-btn {
-  margin-left: 6px;
-  box-shadow: none;
-}
-
-/* ---------- Ortak bölüm düzeni ---------- */
 .lp main {
+  display: flex;
+  width: 100%;
   max-width: 1440px;
+  flex: 1;
   margin: 0 auto;
   padding: 0 var(--lp-pad);
 }
 
-.lp-section {
-  padding: 120px 0 0;
-  scroll-margin-top: 80px;
-}
-
-.lp-section-head {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 44px;
-}
-
-.lp-section-no,
 .lp-kicker {
   padding: 5px 14px;
   border: 1px solid var(--glass-border);
   border-radius: 999px;
   color: var(--accent-strong);
-  background: var(--glass);
-  box-shadow: var(--shadow-sm);
+  background: var(--lime-soft);
   font-size: 12.5px;
   font-weight: 600;
-  white-space: nowrap;
-  backdrop-filter: var(--blur);
 }
 
-.lp-section-head h2 {
-  font-size: clamp(36px, 4vw, 60px);
-  line-height: 1.05;
-}
 
-.lp-note {
-  margin: 14px 0 0;
-  color: var(--pencil);
-  font-size: 13px;
-}
 
-/* Yüzen cam kart */
-.lp-card,
-.lp-step-figure,
-.lp-measure-figure,
-.lp-curtain {
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-lg);
-  background: var(--glass);
-  box-shadow: var(--shadow);
-  backdrop-filter: var(--blur);
-}
 
-/* ---------- Çizim stilleri ---------- */
-.lp-drawing {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.lp svg .ink-line {
-  fill: none;
-  stroke: var(--lp-ink);
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.lp svg .ink-line.thin {
-  stroke-width: 1.1;
-}
-
-.lp svg .ghost-line {
-  fill: none;
-  stroke: var(--lp-pencil);
-  stroke-width: 1;
-  stroke-dasharray: 4 4;
-  opacity: 0.55;
-}
-
-.lp svg .red-line path {
-  fill: none;
-  stroke: var(--lp-red);
-  stroke-width: 1.4;
-}
-
-.lp svg .red-line .ext {
-  stroke-width: 0.8;
-}
-
-.lp svg .dim-text {
-  fill: var(--lp-red);
-  stroke: var(--lp-paper);
-  stroke-width: 5px;
-  paint-order: stroke;
-  font: 600 17px var(--font-mono);
-}
-
-.lp svg .frame,
-.lp svg .rule {
-  fill: none;
-  stroke: var(--lp-ink);
-  stroke-width: 1;
-}
-
-.lp svg .frame {
-  stroke: var(--rule-strong);
-}
-
-.lp svg .mesh {
-  fill: none;
-  stroke: var(--lp-pencil);
-  stroke-width: 0.6;
-  opacity: 0.55;
-}
-
-.lp svg .point {
-  fill: var(--lp-red);
-}
-
-.lp svg .knob {
-  fill: #ffffff;
-  stroke: var(--lp-red);
-  stroke-width: 2;
-}
-
-.lp svg .small-text {
-  fill: var(--lp-pencil);
-  font: 11px var(--font-sans);
-}
-
-.lp svg .small-text.mono {
-  fill: var(--lp-red);
-  font: 600 12px var(--font-mono);
-}
 
 /* ---------- 2. Giriş ---------- */
 .lp-hero {
   display: grid;
-  min-height: calc(100vh - 74px);
+  width: 100%;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
   align-items: center;
   gap: 40px;
@@ -359,7 +202,7 @@
   position: absolute;
   inset: 8% 10% 12%;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(255 255 255 / 85%), rgb(255 255 255 / 0%));
+  background: radial-gradient(closest-side, rgb(255 255 255 / 90%), rgb(207 214 97 / 22%) 70%, rgb(207 214 97 / 0%));
   pointer-events: none;
 }
 
@@ -431,285 +274,9 @@
   font-weight: 600;
 }
 
-/* ---------- 3. Üç adım ---------- */
-.lp-steps {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 56px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.lp-step {
-  position: relative;
-}
-
-.lp-step-figure {
-  margin-bottom: 24px;
-  padding: 22px;
-}
-
-.lp-step-figure svg {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.lp-step-no {
-  color: var(--accent);
-  font-family: var(--font-mono);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.lp-step h3 {
-  margin: 4px 0 8px;
-  font-size: 28px;
-}
-
-.lp-step p {
-  margin: 0;
-  color: var(--pencil);
-}
-
-.lp-step-arrow {
-  position: absolute;
-  top: 88px;
-  right: -50px;
-  width: 44px;
-  height: 18px;
-}
-
-.lp-step-arrow path {
-  fill: none;
-  stroke: var(--pencil);
-  stroke-width: 1.3;
-  stroke-dasharray: 4 3;
-}
-
-.lp-step-arrow .head {
-  stroke-dasharray: none;
-}
-
-/* ---------- 4. Ölçümler ---------- */
-.lp-measures {
-  display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  align-items: center;
-  gap: 72px;
-}
-
-.lp-measure-figure {
-  margin: 0;
-  padding: 18px;
-}
-
-.lp-measure-figure figcaption {
-  margin-top: 6px;
-  color: var(--pencil);
-  font-size: 12px;
-  text-align: center;
-}
-
-.lp-measure-list {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-}
-
-.lp-measure-list > div {
-  padding: 16px 20px;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius);
-  background: var(--glass);
-  box-shadow: var(--shadow-sm);
-  backdrop-filter: var(--blur);
-}
-
-.lp-measure-list dt {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  font-family: var(--font-display);
-  font-size: 23px;
-}
-
-.lp-measure-key {
-  display: inline-grid;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: 50%;
-  color: var(--accent-strong);
-  background: var(--accent-soft);
-  font: 600 13px var(--font-mono);
-}
-
-.lp-measure-value {
-  margin-left: auto;
-  color: var(--accent);
-  font: 600 21px var(--font-mono);
-}
-
-.lp-measure-list dd {
-  margin: 2px 0 0 44px;
-  color: var(--pencil);
-  font-size: 14.5px;
-}
-
-/* ---------- 5. Öncesi / Sonrası ---------- */
-.lp-curtain {
-  position: relative;
-  height: 540px;
-  overflow: hidden;
-  cursor: ew-resize;
-  touch-action: none;
-  user-select: none;
-}
-
-.lp-curtain-layer {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  justify-content: center;
-  padding: 24px;
-  background: var(--lp-paper);
-}
-
-.lp-curtain-layer.is-after {
-  background: #fbf8f4;
-}
-
-.lp-curtain-layer .lp-drawing {
-  width: 100%;
-  height: 100%;
-}
-
-.lp-curtain-label {
-  position: absolute;
-  z-index: 2;
-  top: 20px;
-  left: 22px;
-  padding: 6px 14px;
-  border: 1px solid var(--glass-border);
-  border-radius: 999px;
-  color: var(--pencil);
-  background: var(--glass-strong);
-  box-shadow: var(--shadow-sm);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.lp-curtain-label.is-after {
-  right: 22px;
-  left: auto;
-  color: var(--paper);
-  background: var(--ink);
-}
-
-.lp-curtain-line {
-  position: absolute;
-  z-index: 3;
-  top: 0;
-  bottom: 0;
-  width: 0;
-  border-left: 2px solid #ffffff;
-  box-shadow: 0 0 0 0.5px rgb(60 45 30 / 25%);
-}
-
-.lp-curtain-handle {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  display: grid;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 4px 14px rgb(60 45 30 / 15%);
-  cursor: ew-resize;
-  transform: translate(-50%, -50%);
-}
-
-.lp-curtain-handle svg {
-  width: 20px;
-  height: 20px;
-}
-
-.lp-curtain-handle path {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 1.6;
-}
-
-/* ---------- 6. Gizlilik ---------- */
-.lp-privacy {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: start;
-  gap: 72px;
-}
-
-.lp-privacy .lp-section-head {
-  margin-bottom: 0;
-}
-
-.lp-privacy ul {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.lp-privacy li {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  padding: 18px 22px;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius);
-  background: var(--glass);
-  box-shadow: var(--shadow-sm);
-  font-size: 17px;
-  backdrop-filter: var(--blur);
-}
-
-.lp-privacy-no {
-  color: var(--accent);
-  font-family: var(--font-mono);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-/* ---------- 7. Son çağrı ---------- */
-.lp-cta {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 34px;
-  margin-top: 130px;
-  padding: 88px 24px;
-  border: 1px solid var(--glass-border);
-  border-radius: 36px;
-  background: var(--glass);
-  box-shadow: var(--shadow);
-  text-align: center;
-  backdrop-filter: var(--blur);
-}
-
-.lp-cta h2 {
-  font-size: clamp(40px, 5vw, 72px);
-  line-height: 1.05;
-}
-
 /* ---------- 8. Alt bilgi ---------- */
 .lp-footer {
+  width: 100%;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -732,59 +299,64 @@
   white-space: nowrap;
 }
 
+/* Üç kısa adım: düğmenin altında ince çizgilerle ayrılmış tek satır */
+.lp-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 44px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lp-steps li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 18px;
+}
+
+.lp-steps li:first-child {
+  padding-left: 0;
+}
+
+.lp-steps li + li {
+  border-left: 1px solid var(--rule-strong);
+}
+
+.lp-step-no {
+  color: var(--sky);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.lp-steps strong {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 400;
+}
+
+.lp-steps li > span:last-child {
+  color: var(--pencil);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
 /* ---------- Dar ekran ---------- */
 @media (max-width: 1100px) {
   .lp .brand-caption {
     display: none;
   }
-
-  .lp-steps {
-    gap: 40px;
-  }
-
-  .lp-step-arrow {
-    right: -38px;
-    width: 34px;
-  }
 }
 
 @media (max-width: 860px) {
-  .lp-bar nav a {
-    display: none;
-  }
-
-  .lp-bar nav {
-    padding: 0;
-    border: 0;
-    background: none;
-    box-shadow: none;
-  }
-
-  .lp-hero,
-  .lp-measures,
-  .lp-privacy {
-    grid-template-columns: 1fr;
-    gap: 32px;
-  }
-
   .lp-hero {
-    min-height: 0;
+    grid-template-columns: 1fr;
+    gap: 24px;
   }
 
   .lp-3d {
     height: 440px;
-  }
-
-  .lp-steps {
-    grid-template-columns: 1fr;
-  }
-
-  .lp-step-arrow {
-    display: none;
-  }
-
-  .lp-curtain {
-    height: 400px;
   }
 
   .lp-footer {
@@ -793,12 +365,24 @@
 }
 
 @media (max-width: 520px) {
-  .lp-section {
-    padding-top: 80px;
-  }
-
   .lp-actions .lp-btn {
     width: 100%;
+  }
+
+  .lp-steps {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    margin-top: 32px;
+  }
+
+  .lp-steps li,
+  .lp-steps li:first-child {
+    padding: 0 0 0 14px;
+    border-left: 2px solid var(--lime);
+  }
+
+  .lp-steps li + li {
+    border-left: 2px solid var(--lime);
   }
 
   .lp-3d-chips {

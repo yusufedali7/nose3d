@@ -97,7 +97,7 @@ function App() {
   const [toolValues, setToolValues] = useState<Record<string, number>>({})
   const [history, setHistory] = useState<ChangeEntry[]>([])
   const [undoStack, setUndoStack] = useState<Record<string, number>[]>([])
-  const [showMeasurements, setShowMeasurements] = useState(true)
+  const [showMeasurements, setShowMeasurements] = useState(false)
   const [showDifference, setShowDifference] = useState(false)
   const [canEdit, setCanEdit] = useState(false)
   const [viewerIssue, setViewerIssue] = useState('')
@@ -154,7 +154,7 @@ function App() {
     setCanEdit(false)
     setWorkspaceMode('edit')
     setView('front')
-    setShowMeasurements(true)
+    setShowMeasurements(false)
     setShowDifference(false)
     setExportMessage('')
     setHistory([])
@@ -270,7 +270,7 @@ function App() {
         <div className="brand">
           <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
             <path d="M12 4 C12 9 13 12 15 15 C17 18 21 21 21 23 C21 25 18 25 16 24.5 M16 24.5 C16 26 15 27 13 28" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M3 16 H29" stroke="var(--accent)" strokeWidth="1" />
+            <path d="M3 16 H29" stroke="var(--lime)" strokeWidth="1.4" />
           </svg>
           <span className="brand-name">nose3d</span>
           <span className="brand-caption">3D burun simülasyonu</span>

@@ -31,7 +31,7 @@
   border: 1px solid var(--glass-border);
   border-radius: 999px;
   color: var(--accent-strong);
-  background: var(--glass);
+  background: var(--lime-soft);
   box-shadow: var(--shadow-sm);
   font-size: 12.5px;
   font-weight: 600;
@@ -276,7 +276,7 @@
   padding: 0 32px;
   border-radius: 999px;
   font-size: 16px;
-  box-shadow: 0 12px 32px rgb(20 146 189 / 30%);
+  box-shadow: 0 12px 32px rgb(50 78 144 / 30%);
 }
 
 /* Özellik satırı: ince dikey çizgilerle ayrılmış üç bilgi */

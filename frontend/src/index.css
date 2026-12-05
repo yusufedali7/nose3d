@@ -8,29 +8,35 @@
 :root {
   color-scheme: light;
 
-  --bg: #ece4d9;
+  /* Palet: #FBFDD8 krem · #CFD661 limon · #53A2C7 gök mavisi · #324E90 lacivert */
+  --bg: #fbfdd8;
   --stage-bg:
-    radial-gradient(120% 90% at 18% 0%, #f8f2ea 0%, rgb(248 242 234 / 0%) 55%),
-    radial-gradient(90% 80% at 100% 100%, #dccfbe 0%, rgb(220 207 190 / 0%) 60%),
-    linear-gradient(180deg, #efe7dc 0%, #e4d9cb 100%);
-  --paper: #faf7f2;
-  --paper-deep: #f1ebe3;
-  --paper-hover: #ebe4da;
-  --glass: rgb(250 247 242 / 72%);
-  --glass-strong: rgb(250 247 242 / 88%);
-  --glass-border: rgb(255 255 255 / 65%);
-  --ink: #202427;
-  --pencil: #6a655e;
-  --rule: rgb(32 36 39 / 9%);
-  --rule-strong: rgb(32 36 39 / 17%);
-  --rule-soft: rgb(32 36 39 / 7%);
-  --model-ground: #ebe3d8;
-  --overlay: rgb(250 247 242 / 78%);
+    radial-gradient(120% 90% at 18% 0%, #fdfeec 0%, rgb(253 254 236 / 0%) 55%),
+    radial-gradient(90% 80% at 100% 100%, rgb(207 214 97 / 40%) 0%, rgb(207 214 97 / 0%) 60%),
+    radial-gradient(70% 60% at 0% 100%, rgb(83 162 199 / 16%) 0%, rgb(83 162 199 / 0%) 60%),
+    linear-gradient(180deg, #fbfdd8 0%, #f2f5c8 100%);
+  --paper: #fdfdf3;
+  --paper-deep: #f4f6dc;
+  --paper-hover: #eef1d0;
+  --glass: rgb(253 254 242 / 70%);
+  --glass-strong: rgb(253 254 242 / 88%);
+  --glass-border: rgb(255 255 255 / 70%);
+  --ink: #1d2742;
+  --pencil: #5d6478;
+  --rule: rgb(29 39 66 / 9%);
+  --rule-strong: rgb(29 39 66 / 17%);
+  --rule-soft: rgb(29 39 66 / 7%);
+  --model-ground: #f3f5d2;
+  --overlay: rgb(253 254 242 / 78%);
 
-  --accent: #1492bd;
-  --accent-strong: #0e7ca2;
-  --accent-soft: rgb(20 146 189 / 10%);
+  --accent: #324e90;
+  --accent-strong: #263d73;
+  --accent-soft: rgb(50 78 144 / 10%);
   --on-accent: #ffffff;
+  --sky: #53a2c7;
+  --sky-soft: rgb(83 162 199 / 16%);
+  --lime: #cfd661;
+  --lime-soft: rgb(207 214 97 / 38%);
   --danger: #c2412b;
   --danger-text: #a23422;
   --danger-soft: rgb(194 65 43 / 8%);
@@ -48,8 +54,8 @@
   --radius: 14px;
   --radius-sm: 10px;
   --radius-lg: 24px;
-  --shadow-sm: 0 1px 2px rgb(60 45 30 / 6%);
-  --shadow: 0 1px 2px rgb(60 45 30 / 5%), 0 18px 48px rgb(60 45 30 / 10%);
+  --shadow-sm: 0 1px 2px rgb(29 39 66 / 6%);
+  --shadow: 0 1px 2px rgb(29 39 66 / 5%), 0 18px 48px rgb(29 39 66 / 10%);
   --blur: blur(22px) saturate(1.15);
   --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
   --font-display: 'Sitka Display', 'Sitka Heading', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
