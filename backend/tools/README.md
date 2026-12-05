@@ -12,6 +12,7 @@ Sahibi: **A**. Geliştirme/hata ayıklama betikleri (sunucu bunları import etme
 | `eval_heldout.py` | Gerçek kişide ayrılmış görünüm testi: {front,±45} veya leave-one-out ile fit → right90/left90 izdüşümü (şekil dondurulmuş poz fit), tüm/burun landmark px, burun ucu/subnasale kayması (iris ile mm), overlay `debug/<kişi>/heldout/` |
 | `pick_nose_anchors.py` | Ortalama FLAME kafasında burun anchor'larını otomatik seçer → `backend/app/nose_anchors.json` (yalnızca indeksler) + `debug/nose_anchors.png` (ön/profil/alt, etiketli) |
 | `render_nose_tools.py` | 12 burun aracının ağırlık haritası + min/önce/max görüntüleri → `debug/tools/<araç>.png`; `--glb <fit kafası>` ile kişide (yalnızca yerel) |
+| `export_nose_golden.py` | TS burun aracı portu için altın veri → `frontend/src/lib/__fixtures__/noseTools.golden.json` (ortalama + rastgele β kafası; gönüllü verisi yok) |
 
 ```bash
 python backend/tools/flame_inspect.py
