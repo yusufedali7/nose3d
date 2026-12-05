@@ -18,6 +18,8 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
+import trimesh  # modül seviyesinde: ilk istekte import gecikmesi olmasın
+from PIL import Image
 
 CONTRACTS_DIR = Path(__file__).resolve().parents[2] / "contracts"
 
@@ -66,9 +68,6 @@ def export_glb(
     out_path: Path,
 ) -> Path:
     """Gömülü dokulu GLB yazar (trimesh, process=False → vertex sırası korunur)."""
-    import trimesh
-    from PIL import Image
-
     vertices = np.asarray(vertices, dtype=np.float64)
     vert_src, uv_src, new_faces = split_uv_seams(faces, uv_faces, vertices.shape[0])
     material = trimesh.visual.material.PBRMaterial(
@@ -94,8 +93,6 @@ def export_obj(
     name: str = "head",
 ) -> Path:
     """OBJ + MTL + PNG yazar. `v` satırları FLAME sırasında (vertex çoğaltma yok)."""
-    from PIL import Image
-
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     Image.fromarray(np.asarray(texture, dtype=np.uint8)).save(out_dir / f"{name}.png")

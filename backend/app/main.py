@@ -313,9 +313,7 @@ async def reconstruct(
 
 def _write_stub_glb(path: Path) -> None:
     """SAHTE çıktı: 10 cm'lik küp GLB (FLAME/fit hazır olmadığında)."""
-    import trimesh
-
-    trimesh.creation.box(extents=(0.1, 0.1, 0.1)).export(path)
+    export_mod.trimesh.creation.box(extents=(0.1, 0.1, 0.1)).export(path)
 
 
 def _stub_regions() -> dict:
