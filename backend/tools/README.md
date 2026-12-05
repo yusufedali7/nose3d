@@ -7,6 +7,8 @@ Sahibi: **A**. Geliştirme/hata ayıklama betikleri (sunucu bunları import etme
 | `flame_inspect.py` | assets/ içindeki FLAME, maske, embedding ve UV dosyalarının anahtar/boyutlarını yazdırır; `flame_uv.npz` yoksa `FLAME_texture.npz`'den yalnızca `vt`/`ft`'yi çıkarır |
 | `build_glb.py` | Ortalama FLAME kafası → `frontend/public/sample/head.glb` (+ `head_seams.json`), orijin gözlerin ortası |
 | `render_synthetic.py` | Bilinen β ile FLAME kafasını 0°/±45° render eder → `data/synth/<ad>/` (fotoğrafsız fit testi, işaret doğrulama) |
+| `debug_overlay.py` | `data/dev/<kişi>` → `debug/<kişi>/<görünüm>_overlay.png`: tespit (yeşil, gri = kullanılmayan uzak yan), FLAME izdüşümü (kırmızı), tel kafes. Varsayılan rijit fit; `--full` şekil de |
+| `run_fit.py` | `data/dev/<kişi>` → landmark + fit + overlay + `debug/<kişi>/fitted.glb` (+ `_seams.json`), `fit.json`, süre çıktısı |
 
 ```bash
 python backend/tools/flame_inspect.py
