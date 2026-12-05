@@ -1,0 +1,43 @@
+"""Testler için sentetik mesh ve kamera (FLAME dosyaları gelene kadar)."""
+
+from dataclasses import dataclass
+
+import numpy as np
+
+
+@dataclass
+class Cam:
+    R: np.ndarray
+    t: np.ndarray
+    focal: float
+    image_size: tuple[int, int]
+
+
+def uv_sphere(radius=0.1, n_lat=32, n_lon=64):
+    """Enlem-boylam küresi: (vertices, faces, uv). Dikişte vertex'ler çoğaltılmıştır; faces = uv_faces."""
+    verts, uvs = [], []
+    for i in range(n_lat + 1):
+        theta = np.pi * i / n_lat  # 0 = üst
+        for j in range(n_lon + 1):
+            phi = 2 * np.pi * j / n_lon
+            # phi=π → +Z (kameraya bakan ön yüz)
+            verts.append([radius * np.sin(theta) * np.sin(phi), radius * np.cos(theta), -radius * np.sin(theta) * np.cos(phi)])
+            uvs.append([j / n_lon, 1 - i / n_lat])
+    faces = []
+    for i in range(n_lat):
+        for j in range(n_lon):
+            a = i * (n_lon + 1) + j
+            b, c, d = a + n_lon + 1, a + 1, a + n_lon + 2
+            faces += [[a, c, b], [c, d, b]]  # dışa bakan CCW
+    return np.array(verts), np.array(faces), np.array(uvs)
+
+
+def front_camera(distance=0.5, focal=800.0, size=(800, 800)) -> Cam:
+    """Orijine +Z'den bakan kamera (glTF kuralı)."""
+    return Cam(R=np.eye(3), t=np.array([0.0, 0.0, -distance]), focal=focal, image_size=size)
+
+
+def gradient_image(size=(800, 800)) -> np.ndarray:
+    H, W = size
+    ys, xs = np.mgrid[0:H, 0:W]
+    return np.stack([xs * 255.0 / (W - 1), ys * 255.0 / (H - 1), np.full_like(xs, 128.0)], axis=-1).astype(np.uint8)
