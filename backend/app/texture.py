@@ -331,3 +331,30 @@ def fill_holes(texture: np.ndarray, valid_mask: np.ndarray, sigma: float = 12.0)
     filled = alpha * ext + (1 - alpha) * mean.astype(np.float32)
     out = np.where(valid_mask[..., None], tex, filled)
     return np.clip(np.rint(out), 0, 255).astype(np.uint8)
+
+
+def save_projection_overlay(image: np.ndarray, vertices: np.ndarray, faces: np.ndarray, cam, out_path,
+                            axis_len: float = 0.05) -> None:
+    """Mesh'i (bake_texture ile AYNI izdüşümle) fotoğrafın üstüne çizer: kameraya bakan yüzlerin tel
+    kafesi + orijinde eksen oku (X kırmızı = kişinin solu, Y yeşil = yukarı, Z mavi = öne).
+    Eksen dönmesi / aynalama / ölçek hatalarının görsel kanıtı (debug/<view>_mesh.png)."""
+    vertices = np.asarray(vertices, dtype=np.float64)
+    faces = np.asarray(faces, dtype=np.int64)
+    xy, depth = project_points(vertices, cam)
+    tri = vertices[faces]
+    fn = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    facing = np.einsum("fj,fj->f", fn, camera_center(cam) - tri.mean(1)) > 0
+    keep = facing & (depth[faces] > 0).all(1)
+    canvas = cv2.cvtColor(np.ascontiguousarray(image[..., :3]), cv2.COLOR_RGB2BGR)
+    wire = canvas.copy()
+    polys = [np.rint(xy[f]).astype(np.int32).reshape(-1, 1, 2) for f in faces[keep]]
+    cv2.polylines(wire, polys, isClosed=True, color=(80, 255, 80), thickness=1, lineType=cv2.LINE_AA)
+    canvas = cv2.addWeighted(wire, 0.45, canvas, 0.55, 0)
+    o, _ = project_points(np.zeros((1, 3)), cam)
+    for axis, color in ((0, (0, 0, 255)), (1, (0, 200, 0)), (2, (255, 80, 0))):  # BGR
+        end = np.zeros((1, 3))
+        end[0, axis] = axis_len
+        e, _ = project_points(end, cam)
+        cv2.arrowedLine(canvas, tuple(np.rint(o[0]).astype(int)), tuple(np.rint(e[0]).astype(int)), color, 2,
+                        cv2.LINE_AA, tipLength=0.2)
+    cv2.imwrite(str(out_path), canvas)

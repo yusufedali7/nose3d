@@ -99,6 +99,10 @@ def test_reconstruct_real_path_with_fake_flame(client, monkeypatch):
     expected = v * (0.0585 / mesh_ipd)  # metrik ölçek yalnızca export'ta uygulandı
     assert np.allclose(mesh.vertices[: len(v)], expected, atol=1e-6)
     assert (out / "obj" / "head.obj").exists()
+    assert set(body["steps_ms"]) == set(main.STEP_NAMES)  # debug görseli steps_ms'i değiştirmez
+    dbg = cv2.imread(str(out / "debug" / "front_mesh.png"))
+    assert dbg is not None and dbg.shape[:2] == (800, 800)
+    assert (dbg[..., 1].astype(int) - dbg[..., 2]).max() > 60  # yeşil tel kafes çizildi
     tex = np.asarray(mesh.visual.material.baseColorTexture)
     assert tex.shape[:2] == (main.TEXTURE_SIZE, main.TEXTURE_SIZE)
     # OpenCV kamerasıyla fotoğraftan gerçekten renk alındı (yanlış kuralda ptp = 0, düz ten rengi)
