@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/yusufedali7/nose3d/contracts/changes.schema.json",
+  "title": "changes.json",
+  "description": "Frontend'den dışa aktarılan burun değişiklikleri (F12). Araç id'leri nose_regions.json ile aynıdır.",
+  "type": "object",
+  "required": ["model_id", "exported_at", "tools", "units", "history"],
+  "properties": {
+    "model_id": { "type": "string", "minLength": 1 },
+    "exported_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601, saat dilimiyle (ör. 2026-12-06T12:45:00+03:00)."
+    },
+    "tools": {
+      "type": "object",
+      "description": "Araç id → uygulanan değer (birimi units içinde).",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$" },
+      "additionalProperties": { "type": "number" }
+    },
+    "units": {
+      "type": "object",
+      "description": "Araç id → birim.",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$" },
+      "additionalProperties": { "enum": ["mm", "deg", "%"] }
+    },
+    "history": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["t", "tool", "value"],
+        "properties": {
+          "t": { "type": "number", "minimum": 0 },
+          "tool": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+          "value": { "type": "number" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "examples": [
+    {
+      "model_id": "...",
+      "exported_at": "2026-12-06T12:45:00+03:00",
+      "tools": { "dorsal_hump": -2.0, "tip_projection": 1.5, "tip_rotation": 5.0 },
+      "units": { "dorsal_hump": "mm", "tip_rotation": "deg" },
+      "history": [ { "t": 0, "tool": "dorsal_hump", "value": -2.0 } ]
+    }
+  ]
+}

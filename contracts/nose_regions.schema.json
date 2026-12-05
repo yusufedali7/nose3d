@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/yusufedali7/nose3d/contracts/nose_regions.schema.json",
+  "title": "nose_regions.json",
+  "description": "Backend → frontend burun bölgeleri. Birim metre, FLAME vertex sırası (5023), Y yukarı, Z öne.",
+  "type": "object",
+  "required": ["version", "units", "vertex_count", "landmarks", "tools"],
+  "properties": {
+    "version": { "const": 1 },
+    "units": { "const": "meters" },
+    "vertex_count": { "const": 5023 },
+    "landmarks": {
+      "type": "object",
+      "description": "Burun landmark'larının FLAME vertex indeksleri.",
+      "required": ["pronasale", "subnasale", "nasion", "alare_l", "alare_r"],
+      "properties": {
+        "pronasale": { "$ref": "#/$defs/vertexIndex" },
+        "subnasale": { "$ref": "#/$defs/vertexIndex" },
+        "nasion": { "$ref": "#/$defs/vertexIndex" },
+        "alare_l": { "$ref": "#/$defs/vertexIndex" },
+        "alare_r": { "$ref": "#/$defs/vertexIndex" }
+      },
+      "additionalProperties": { "$ref": "#/$defs/vertexIndex" }
+    },
+    "tools": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/tool" }
+    }
+  },
+  "$defs": {
+    "vertexIndex": { "type": "integer", "minimum": 0, "maximum": 5022 },
+    "view": {
+      "description": "6 standart görünüm (plan §8.4).",
+      "enum": ["front", "right45", "right90", "left45", "left90", "bottom"]
+    },
+    "tool": {
+      "type": "object",
+      "required": ["id", "label_tr", "unit", "min", "max", "default", "view", "symmetric", "vertices", "weights", "direction"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Temel: dorsal_hump, tip_projection, tip_rotation, tip_width, alar_base_width, dorsal_width. Ek: radix, nose_length, columella, alar_flare, deviation, supratip.",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "label_tr": { "type": "string", "minLength": 1 },
+        "unit": { "enum": ["mm", "deg", "%"] },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "default": { "type": "number" },
+        "view": { "$ref": "#/$defs/view" },
+        "symmetric": { "type": "boolean" },
+        "vertices": {
+          "type": "array",
+          "description": "FLAME vertex indeksleri.",
+          "items": { "$ref": "#/$defs/vertexIndex" }
+        },
+        "weights": {
+          "type": "array",
+          "description": "vertices ile aynı uzunlukta, 0..1 yumuşak geçiş ağırlıkları.",
+          "items": { "type": "number", "minimum": 0, "maximum": 1 }
+        },
+        "direction": { "$ref": "#/$defs/direction" }
+      },
+      "additionalProperties": false
+    },
+    "direction": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "enum": ["axis", "normal", "radial_x", "rotate"],
+          "description": "axis: sabit eksen; normal: vertex normali; radial_x: orta hattan dışa/içe (simetrik genişlik); rotate: subnasale etrafında döndürme (birim derece)."
+        },
+        "axis": {
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 3,
+          "maxItems": 3
+        }
+      },
+      "if": { "properties": { "type": { "const": "axis" } } },
+      "then": { "required": ["axis"] }
+    }
+  },
+  "examples": [
+    {
+      "version": 1,
+      "units": "meters",
+      "vertex_count": 5023,
+      "landmarks": { "pronasale": 0, "subnasale": 0, "nasion": 0, "alare_l": 0, "alare_r": 0 },
+      "tools": [
+        {
+          "id": "dorsal_hump",
+          "label_tr": "Burun sırtı kemeri",
+          "unit": "mm",
+          "min": -4, "max": 2, "default": 0,
+          "view": "right90",
+          "symmetric": false,
+          "vertices": [],
+          "weights": [],
+          "direction": { "type": "axis", "axis": [0, 0, 1] }
+        }
+      ]
+    }
+  ]
+}
