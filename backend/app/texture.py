@@ -142,6 +142,7 @@ def bake_texture(
     eyes: list[np.ndarray] | None = None,
     nose: np.ndarray | None = None,
     timings: dict | None = None,
+    view_weights: dict[str, float] | None = None,
 ):
     """Fotoğraflardan (size, size, 3) uint8 RGB doku üretir (v2: çok görünüm).
 
@@ -167,6 +168,8 @@ def bake_texture(
             delikleri, kolumella altı, kanat tabanı) yalnızca ön fotoğraftan renk alır; ön fotoğrafın
             görmediği kısmı sabit koyu renk (NOSTRIL_RGB) olur, komşu renkler içeri sızmaz.
         timings: verilirse adım adım ms yazılır.
+        view_weights: görünüm → ağırlık çarpanı (varsayılan 1; ör. video kareleri 0.5). Göz/burun deliği
+            texel'leri zaten yalnızca `reference_view`'dan renk alır.
     """
     clock = _Clock(timings)
     vertices = np.asarray(vertices, dtype=np.float64)
@@ -214,6 +217,7 @@ def bake_texture(
             w[valid] = np.clip(ndv[valid], 0, 1) ** k * np.clip(edge / max(edge_frac * max(H, W), 1e-6), 0, 1)
             if view != reference_view:
                 w[front_only] = 0.0
+            w *= (view_weights or {}).get(view, 1.0)
             col = np.zeros((len(points), 3), dtype=np.float32)
             col[valid] = sample_bilinear(img[..., :3], xy[valid])
             weights[view], colors[view] = w, col

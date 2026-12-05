@@ -95,3 +95,20 @@ def test_fit_presets(synth):
         fm.set_preset("ava256")
     with pytest.raises(ValueError):
         fm.set_preset("yok")
+
+
+def test_video_views_share_focal_and_leave_photo_fit_alone(synth, monkeypatch):
+    """video_<i> görünümleri kendi ortak odaklarını alır; video yokken VIDEO_VIEW_WEIGHT sonucu değiştirmez."""
+    import app.fit as fm
+
+    fl, dets = synth
+    monkeypatch.setattr(fm, "VIDEO_VIEW_WEIGHT", 0.0)
+    a = fm.fit_detections(fl, dets)
+    monkeypatch.setattr(fm, "VIDEO_VIEW_WEIGHT", 0.5)
+    b = fm.fit_detections(fl, dets)
+    assert np.array_equal(a.vertices, b.vertices)
+    c = fm.fit_detections(fl, {**dets, "video_0": dets["front"], "video_1": dets["right45"]})
+    assert c.cameras["video_0"].focal == c.cameras["video_1"].focal
+    assert c.cameras["video_0"].focal != c.cameras["front"].focal
+    monkeypatch.setattr(fm, "VIDEO_VIEW_WEIGHT", 0.0)
+    assert "video_0" not in fm.fit_detections(fl, {**dets, "video_0": dets["front"]}).cameras
