@@ -85,9 +85,9 @@ def test_no_video_identical_to_photos_only(client, monkeypatch):
 @needs_p01
 @pytest.mark.parametrize("kind", ["garbage", "short"])
 def test_broken_video_warns_and_still_reconstructs(client, monkeypatch, tmp_path, kind):
+    """Varsayılan ayarlarla (video fit'te 0.25, dokuda 0): bozuk/kısa video → Türkçe uyarı, model yine üretilir."""
+    assert fit_mod.VIDEO_VIEW_WEIGHT == 0.25 and main.VIDEO_TEXTURE_WEIGHT == 0.0
     monkeypatch.setattr(main, "DEBUG_OVERLAYS", False)
-    monkeypatch.setattr(fit_mod, "VIDEO_VIEW_WEIGHT", 0.5)
-    monkeypatch.setattr(main, "VIDEO_TEXTURE_WEIGHT", 0.5)
     data = b"\x00garbage" * 100 if kind == "garbage" else write_video(tmp_path / "s.mp4", 3).read_bytes()
     r = client.post("/reconstruct", files=_p01_files(data))
     assert r.status_code == 200
