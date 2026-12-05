@@ -44,3 +44,19 @@ def gradient_image(size=(800, 800)) -> np.ndarray:
     H, W = size
     ys, xs = np.mgrid[0:H, 0:W]
     return np.stack([xs * 255.0 / (W - 1), ys * 255.0 / (H - 1), np.full_like(xs, 128.0)], axis=-1).astype(np.uint8)
+
+
+def yaw_camera(yaw_deg: float, distance=0.5, focal=800.0, size=(800, 800)) -> Cam:
+    """Orijin etrafında Y ekseninde döndürülmüş kafaya bakan kamera (OpenCV kuralı)."""
+    a = np.radians(yaw_deg)
+    Ry = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
+    return Cam(R=FLIP @ Ry, t=np.array([0.0, 0.0, distance]), focal=focal, image_size=size)
+
+
+def two_spheres():
+    """Büyük küre (orijin, r=0.1; UV sol yarı) + önünde küçük küre (z=0.2, r=0.04; UV sağ yarı)."""
+    v1, f1, uv1 = uv_sphere(0.1)
+    v2, f2, uv2 = uv_sphere(0.04, 16, 32)
+    v2 = v2 + np.array([0.0, 0.0, 0.2])
+    uv = np.concatenate([uv1 * [0.5, 1], uv2 * [0.5, 1] + [0.5, 0]])
+    return np.concatenate([v1, v2]), np.concatenate([f1, f2 + len(v1)]), uv, len(v1)

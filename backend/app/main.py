@@ -49,7 +49,7 @@ ASSETS_DIR = BACKEND_DIR / "assets"
 OUTPUTS_DIR = BACKEND_DIR / "outputs"
 STEP_NAMES = ("check", "landmarks", "fit", "nose", "texture", "export")
 VIEW_FIELDS = ("front", "right45", "left45", "right90", "left90")
-TEXTURE_VIEWS = ("front",)  # doku v1: yalnızca ön; v2'de ±45 eklenecek
+TEXTURE_VIEWS = ("front", "right45", "left45")  # doku v2: ±90 siluet içindir, dokuya girmez
 DEBUG_OVERLAYS = os.environ.get("NOSE3D_DEBUG", "1") != "0"  # fit overlay PNG'leri (hız turunda 0)
 MAX_SIDE_PX = 1024
 TEXTURE_SIZE = 1024
@@ -324,13 +324,17 @@ async def reconstruct(
     with timer.step("texture"):
         tex = None
         if vertices is not None and models["uv"] is not None:
-            views = {v: images[v] for v in TEXTURE_VIEWS if v in images}
+            views = {v: images[v] for v in TEXTURE_VIEWS if v in images and v in fit.cameras}
+            masks = getattr(flame, "masks", None) or {}
+            eyes = [masks[k] for k in ("left_eyeball", "right_eyeball") if k in masks]
+            tex_ms: dict = {}
             # fit çerçevesindeki (ölçeksiz) vertex'ler + fit kameraları: izdüşüm tutarlı kalır
             tex = _attempt(
                 "texture.bake_texture", warnings, texture.bake_texture,
                 vertices, flame.faces, models["uv"][0], models["uv"][1], views, fit.cameras,
-                raster=models["uv_raster"],
+                raster=models["uv_raster"], eyes=eyes or None, timings=tex_ms,
             )
+            log.info("doku iç adımları: %s | görünümler: %s", tex_ms, sorted(views))
         else:
             warnings.append("STUB: doku adımı atlandı")
 
