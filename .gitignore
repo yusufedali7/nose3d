@@ -19,3 +19,6 @@ dist/
 *.jpeg
 *.png
 !docs/**/*.png
+venv/
+debug/
+*.pyc

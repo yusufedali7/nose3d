@@ -1,0 +1,20 @@
+# backend/tools/
+
+Sahibi: **A**. Geliştirme/hata ayıklama betikleri (sunucu bunları import etmez). Repo kökünden çalıştır:
+
+| Betik | İş |
+|---|---|
+| `flame_inspect.py` | assets/ içindeki FLAME, maske, embedding ve UV dosyalarının anahtar/boyutlarını yazdırır; `flame_uv.npz` yoksa `FLAME_texture.npz`'den yalnızca `vt`/`ft`'yi çıkarır |
+| `build_glb.py` | Ortalama FLAME kafası → `frontend/public/sample/head.glb` (+ `head_seams.json`), orijin gözlerin ortası |
+| `render_synthetic.py` | Bilinen β ile FLAME kafasını 0°/±45° render eder → `data/synth/<ad>/` (fotoğrafsız fit testi, işaret doğrulama) |
+| `debug_overlay.py` | `data/dev/<kişi>` → `debug/<kişi>/<görünüm>_overlay.png`: tespit (yeşil, gri = kullanılmayan uzak yan), FLAME izdüşümü (kırmızı), tel kafes. Varsayılan rijit fit; `--full` şekil de |
+| `run_fit.py` | `data/dev/<kişi>` → landmark + fit + overlay + `debug/<kişi>/fitted.glb` (+ `_seams.json`), `fit.json`, süre çıktısı |
+| `eval_heldout.py` | Gerçek kişide ayrılmış görünüm testi: {front,±45} veya leave-one-out ile fit → right90/left90 izdüşümü (şekil dondurulmuş poz fit), tüm/burun landmark px, burun ucu/subnasale kayması (iris ile mm), overlay `debug/<kişi>/heldout/` |
+
+```bash
+python backend/tools/flame_inspect.py
+python backend/tools/build_glb.py
+python backend/tools/render_synthetic.py --out data/synth/s01 --seed 1
+python backend/tools/run_fit.py data/synth/s01        # veya data/dev/p01
+python backend/tools/debug_overlay.py data/dev/p01    # yalnızca rijit; --full ile şekil de
+```
