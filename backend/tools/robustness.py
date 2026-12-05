@@ -27,7 +27,13 @@ from app import fit as fit_mod  # noqa: E402
 from app import landmarks as lm_mod  # noqa: E402
 from app.flame_model import load_flame  # noqa: E402
 from app.main import ASSETS_DIR, MAX_SIDE_PX, decode_image  # noqa: E402
-from run_test_set import encode_multipart, find_inputs  # noqa: E402
+from run_test_set import IMAGE_EXTS, VIDEO_EXTS, encode_multipart, map_views  # noqa: E402
+
+
+def find_inputs(person_dir: Path) -> dict[str, Path]:
+    """Kişi klasörü → {görünüm: dosya}; ad eşlemesi B'nin run_test_set.map_views'u (Türkçe/İngilizce adlar)."""
+    media = sorted(p for p in person_dir.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTS | VIDEO_EXTS)
+    return map_views(media)[0]
 
 VIEWS = (("right90", 90), ("right45", 45), ("front", 0), ("left45", -45), ("left90", -90))
 GATE_MS = 10_000

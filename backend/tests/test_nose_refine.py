@@ -106,3 +106,33 @@ def test_photo_alar_edges_snap_to_strongest_edge():
     assert abs(r["edge_x"][0] - 179.5) <= 1.5 and abs(r["edge_x"][1] - 319.5) <= 1.5
     assert r["ratio"] == pytest.approx(140 / 100, abs=0.03)
     assert r["mp_ratio"] == pytest.approx(124 / 100)
+
+
+@needs_flame
+def test_deshrink_k1_identical_and_mean_head_fixed(flame_fit):
+    import app.nose_refine as nr
+
+    fl, fit = flame_fit
+    V = fit.vertices
+    assert np.array_equal(nr.deshrink_nose(fl, V, 1.0, 1.0), V)
+    M = nr.mean_head(fl)
+    assert np.abs(nr.deshrink_nose(fl, M, 2.0, 1.5) - M).max() < 1e-6  # ortalama burun: fark 0 → değişmez
+
+
+@needs_flame
+def test_deshrink_cap_and_band_only(flame_fit):
+    import app.nose_refine as nr
+
+    fl, _ = flame_fit
+    M = nr.mean_head(fl)
+    V = M.copy()
+    nose = fl.masks["nose"]
+    V[nose, 2] += 0.02  # 20 mm öne: k=2 ile 20 mm ek → 6 mm sınırına takılmalı
+    rep: dict = {}
+    out = nr.deshrink_nose(fl, V, 2.0, report=rep)
+    add = np.linalg.norm(out - V, axis=1)
+    assert add.max() <= nr.CAP_M + 1e-9
+    assert rep["deshrink_capped"] > 0
+    band = nr.NoseBand(fl, V, nose)
+    outside = np.setdiff1d(np.arange(len(V)), band.idx)
+    assert np.array_equal(out[outside], V[outside])
