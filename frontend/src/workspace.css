@@ -8,48 +8,49 @@
 }
 
 .brand-mark {
-  width: 32px;
-  height: 32px;
-  padding: 2px;
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--radius-sm);
-  color: var(--ink);
-  background: var(--paper-deep);
+  width: 40px;
+  height: 40px;
+  padding: 5px;
+  border-radius: 12px;
+  color: var(--paper);
+  background: var(--ink);
 }
 
 .brand-name {
   font-family: var(--font-display);
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-size: 25px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
 }
 
 .brand-caption {
-  padding-left: 10px;
-  border-left: 1px solid var(--rule);
+  padding-left: 12px;
+  border-left: 1px solid var(--rule-strong);
   color: var(--pencil);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 /* Mod sekmeleri: segmentli düğme grubu */
 .workspace-tabs {
   display: flex;
-  padding: 3px;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-  background: var(--bg);
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--paper-deep);
+  box-shadow: inset 0 0 0 1px var(--rule-soft);
 }
 
 .workspace-tabs button {
-  min-height: 34px;
-  padding: 0 16px;
+  min-height: 38px;
+  padding: 0 20px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   color: var(--pencil);
   background: transparent;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
 }
 
 .workspace-tabs button:hover {
@@ -58,8 +59,8 @@
 
 .workspace-tabs button.is-active {
   color: var(--ink);
-  background: var(--paper-deep);
-  box-shadow: inset 0 -2px 0 var(--red);
+  background: var(--paper);
+  box-shadow: var(--shadow-sm), 0 0 0 1px var(--rule-soft);
 }
 
 .header-actions {
@@ -93,7 +94,7 @@
   flex: 0 0 auto;
   border-radius: 50%;
   background: var(--success);
-  box-shadow: 0 0 0 3px rgb(92 196 138 / 18%);
+  box-shadow: 0 0 0 3px var(--success-soft);
 }
 
 .workspace-summary details {
@@ -116,20 +117,21 @@
   border: 1px solid var(--rule-strong);
   border-radius: var(--radius);
   background: var(--paper-deep);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+  box-shadow: 0 12px 32px rgb(60 45 30 / 12%);
 }
 
 /* Düğmeler */
 .header-action,
 .new-model-button,
 .quiet-button {
-  min-height: 36px;
-  padding: 0 14px;
-  border: 1px solid var(--rule-strong);
+  min-height: 42px;
+  padding: 0 18px;
+  border: 1px solid var(--rule);
   border-radius: var(--radius);
   color: var(--ink);
-  background: var(--paper-deep);
-  font-size: 13px;
+  background: var(--paper);
+  box-shadow: var(--shadow-sm);
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -139,19 +141,27 @@
 .header-action:hover,
 .new-model-button:hover,
 .quiet-button:not(:disabled):hover {
-  border-color: var(--pencil);
-  background: #2b3036;
+  border-color: var(--rule-strong);
+  background: var(--paper-hover);
 }
 
 .header-action-accent {
-  border-color: var(--red);
-  color: var(--on-red);
-  background: var(--red);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+/* Ana düğme: yanında ince ok */
+.header-action-accent::after {
+  margin-left: 10px;
+  content: '→';
+  font-size: 16px;
+  line-height: 1;
 }
 
 .header-action-accent:hover {
-  border-color: var(--red-deep);
-  background: var(--red-deep);
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
 }
 
 .quiet-button:disabled {
@@ -173,9 +183,9 @@
   display: grid;
   min-height: 0;
   flex: 1;
-  gap: 10px;
-  padding: 10px;
-  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 14px;
+  padding: 2px 16px 14px;
+  grid-template-columns: minmax(0, 1fr) 350px;
   grid-template-rows: minmax(0, 1fr);
 }
 
@@ -186,17 +196,18 @@
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--rule);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background: var(--paper);
+  box-shadow: var(--shadow);
 }
 
 .viewport-toolbar {
   display: flex;
-  min-height: 46px;
+  min-height: 54px;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 10px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--rule);
 }
 
@@ -209,17 +220,16 @@
 
 .view-switcher button {
   position: relative;
-  min-height: 32px;
-  padding: 0 10px;
+  min-height: 34px;
+  padding: 0 13px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   color: var(--pencil);
   background: transparent;
-  font-size: 11.5px;
-  font-weight: 650;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
 }
 
 .view-switcher button:hover {
@@ -228,19 +238,12 @@
 }
 
 .view-switcher button.is-active {
-  color: var(--ink);
-  background: var(--paper-deep);
+  color: var(--on-accent);
+  background: var(--ink);
 }
 
 .view-switcher button.is-active::after {
-  position: absolute;
-  right: 10px;
-  bottom: 3px;
-  left: 10px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--red);
-  content: '';
+  content: none;
 }
 
 .display-options {
@@ -261,14 +264,16 @@
 }
 
 .display-options input {
-  accent-color: var(--red);
+  accent-color: var(--accent);
 }
 
 .workspace-stage {
   position: relative;
   min-height: 240px;
   flex: 1;
+  margin: 10px 10px 0;
   overflow: hidden;
+  border-radius: var(--radius);
   background: var(--model-ground);
 }
 
@@ -288,21 +293,23 @@
 .figure-label {
   position: absolute;
   z-index: 2;
-  top: 12px;
+  top: 14px;
   left: 14px;
   margin: 0;
-  padding: 3px 9px;
-  border: 1px solid var(--rule);
+  padding: 5px 12px;
   border-radius: 999px;
   color: var(--pencil);
-  background: rgb(17 19 22 / 70%);
-  font-size: 12px;
+  background: var(--overlay);
+  box-shadow: var(--shadow-sm);
+  font-size: 12.5px;
   pointer-events: none;
 }
 
 .figure-label b {
   color: var(--ink);
-  font-weight: 650;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 400;
 }
 
 /* Ölçü katmanı (SVG): ince ölçü çizgileri, oklar, monospace etiketler */
@@ -321,8 +328,8 @@
 }
 
 .dim-red {
-  stroke: var(--red);
-  color: var(--red);
+  stroke: var(--accent);
+  color: var(--accent);
 }
 
 .dim-ink {
@@ -359,7 +366,7 @@
   border: 1px solid var(--rule);
   border-radius: 999px;
   color: var(--pencil);
-  background: rgb(17 19 22 / 78%);
+  background: var(--overlay);
   font-size: 11px;
 }
 
@@ -388,10 +395,10 @@
   max-width: 560px;
   margin: 0 auto;
   padding: 8px 12px;
-  border: 1px solid rgb(239 91 63 / 55%);
+  border: 1px solid var(--danger-border);
   border-radius: var(--radius);
-  color: #ffb3a3;
-  background: rgb(40 18 14 / 92%);
+  color: var(--danger-text);
+  background: var(--danger-soft);
   font-size: 12px;
 }
 
@@ -432,7 +439,7 @@
   width: 60px;
   height: 6px;
   border-radius: 999px;
-  background: linear-gradient(90deg, #efebe2, var(--red));
+  background: linear-gradient(90deg, #efebe2, #c2361f);
 }
 
 /* ---------- Alt şerit: yapılan değişiklikler ---------- */
@@ -473,8 +480,8 @@
 
 .change-chips > span {
   flex: 0 0 auto;
-  padding: 3px 10px;
-  border: 1px solid var(--rule-strong);
+  padding: 4px 12px;
+  border: 0;
   border-radius: 999px;
   color: var(--ink);
   background: var(--paper-deep);
@@ -483,7 +490,7 @@
 }
 
 .change-chips .num {
-  color: var(--red);
+  color: var(--accent);
 }
 
 .edit-actions {
@@ -513,7 +520,7 @@
 }
 
 .workspace-notices .notice-warning {
-  color: #ffb3a3;
+  color: var(--danger-text);
 }
 
 /* ---------- Duyarlı düzen ---------- */
@@ -538,8 +545,7 @@
   }
 
   .view-switcher button {
-    padding: 0 7px;
-    letter-spacing: 0.04em;
+    padding: 0 9px;
   }
 }
 

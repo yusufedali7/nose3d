@@ -1,40 +1,50 @@
 /*
- * Görsel dil: koyu klinik tema. Düz koyu zemin, yumuşak köşeli paneller, tek vurgu kırmızı,
- * tüm sayılar monospace. Fontlar sistemden (etkinlikte internet güvenilmez, CDN yok).
+ * Görsel dil: yumuşak klinik. Sıcak krem zemin, açık kartlar, yumuşak gölge ve yuvarlak köşeler,
+ * zarif serif başlıklar; tek vurgu sakin camgöbeği-mavi. Kırmızı yalnızca uyarı ve fark haritası.
+ * Tüm sayılar monospace. Fontlar sistemden (CDN yok).
  * Düzen: masaüstünde ekran yüksekliğine sığar (sayfa kaymaz); dar ekranda alt alta dizilir.
- *
- * Not: değişken adları önceki "pafta" temasından kalma (paper = yüzey, ink = metin, rule = çizgi).
+ * Not: paper = kart yüzeyi, ink = metin, rule = çizgi, pencil = ikincil metin.
  */
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  --bg: #111316;
-  --paper: #181b1f;
-  --paper-deep: #22262b;
-  --ink: #e9ebee;
-  --rule: #2e333a;
-  --rule-strong: #434a53;
-  --rule-soft: rgb(255 255 255 / 9%);
-  --pencil: #98a0aa;
-  --red: #ef5b3f;
-  --red-deep: #ff7a60;
-  --model-ground: #24282d;
-  --on-red: #ffffff;
+  --bg: #eee8df;
+  --paper: #f9f6f1;
+  --paper-deep: #f1ebe3;
+  --paper-hover: #ebe4da;
+  --ink: #23272b;
+  --pencil: #6d6861;
+  --rule: rgb(35 39 43 / 9%);
+  --rule-strong: rgb(35 39 43 / 17%);
+  --rule-soft: rgb(35 39 43 / 7%);
+  --model-ground: #e5ded4;
+  --overlay: rgb(249 246 241 / 85%);
 
-  /* Eski adlar: bileşenler bunları kullanıyor */
+  --accent: #1492bd;
+  --accent-strong: #0e7ca2;
+  --accent-soft: rgb(20 146 189 / 10%);
+  --on-accent: #ffffff;
+  --danger: #c2412b;
+  --danger-text: #a23422;
+  --danger-soft: rgb(194 65 43 / 8%);
+  --danger-border: rgb(194 65 43 / 28%);
+  --success: #2f8a5b;
+  --success-soft: rgb(47 138 91 / 12%);
+
+  /* Eski adlar */
   --text: var(--ink);
   --muted: var(--pencil);
   --surface: var(--paper);
   --canvas: var(--model-ground);
   --border: var(--rule);
-  --accent: var(--red);
-  --accent-strong: var(--red);
-  --success: #5cc48a;
 
-  --radius: 8px;
-  --radius-sm: 6px;
+  --radius: 14px;
+  --radius-sm: 10px;
+  --radius-lg: 20px;
+  --shadow-sm: 0 1px 2px rgb(60 45 30 / 6%);
+  --shadow: 0 1px 2px rgb(60 45 30 / 5%), 0 12px 32px rgb(60 45 30 / 7%);
   --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
-  --font-display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Sitka Display', 'Sitka Heading', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
   --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace;
 
   font: 14px/1.5 var(--font-sans);
@@ -71,7 +81,7 @@ h1,
 h2,
 h3 {
   font-family: var(--font-display);
-  font-weight: 650;
+  font-weight: 400;
   letter-spacing: -0.01em;
 }
 
@@ -83,7 +93,7 @@ h3 {
 }
 
 :focus-visible {
-  outline: 2px solid var(--red);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -114,12 +124,11 @@ h3 {
 .app-header {
   z-index: 5;
   display: flex;
-  min-height: 56px;
+  min-height: 64px;
   align-items: center;
   gap: 18px;
-  padding: 8px 18px;
-  border-bottom: 1px solid var(--rule);
-  background: var(--paper);
+  padding: 10px 20px;
+  background: var(--bg);
 }
 
 .app-main {
@@ -134,10 +143,10 @@ h3 {
   align-items: stretch;
   justify-content: space-between;
   gap: 16px;
-  padding: 0 0 0 18px;
+  padding: 0 0 0 20px;
   border-top: 1px solid var(--rule);
   color: var(--pencil);
-  background: var(--paper);
+  background: var(--bg);
 }
 
 .app-footer-note {
