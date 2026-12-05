@@ -29,3 +29,6 @@ Türkçe, sade, büyük kontroller. "Öncesi" / "Sonrası" etiketleri her zaman 
 
 ## Skill'ler
 .claude/skills/: face-reconstruction (backend), nose-tools (burun araçları), viewer-compare (frontend), hackathon-delivery (zaman çizelgesi, teslim). İlgili işe başlamadan ilgili SKILL.md'yi oku.
+
+## Devir ve denetim
+Devir: docs/CODEX_HANDOFF.md (durum ve yapılacaklar), docs/EVAL_PITCH_PLAN.md (denetim ve pazarlama). Her yeni oturumda önce bunları oku.
