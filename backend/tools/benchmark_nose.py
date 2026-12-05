@@ -6,6 +6,7 @@ ikisi de 5023 vertex aynı topoloji → vertex'ler doğrudan karşılaştırıl�
 
 Kullanım (backend/ içinden):
     python tools/benchmark_nose.py prepare --n 6          # tar'ı indir → 3 görüntü çıkar → tar'ı sil
+    python tools/benchmark_nose.py prepare --n 10 --split train   # ek denekler (hazır olanlar atlanır)
     python tools/benchmark_nose.py run                     # baseline
     python tools/benchmark_nose.py run --variants baseline placement tri --tri-module <yol>/nose_tri.py
 
@@ -17,6 +18,11 @@ benzerlik hizalaması (Umeyama) → yüz/burun hatası (mm), burun yerleşim ofs
 z ileri), burun uzunluğu / kanat genişliği / uç çıkıklığı / kemer farkları. Varyantlar:
   baseline  : landmark fit'i (bugünkü yol)
   placement : burun bandına rijit öteleme; ofset DİĞER deneklerin ortalamasından (leave-one-out, kendi GT'sini görmez)
+  width_const : alar_base_width = diğer 5 deneğin ortalama kanat genişliği hatası (LOO), araç aralığına sınırlı
+  width_const_flare : aynısı alar_flare aracıyla
+  width_photo : ön fotoğrafta kanat kenarı/iç göz köşesi oranı = mesh oranı olacak alar_base_width (nose_refine)
+  width_photo_flare : aynısı alar_flare aracıyla (alare noktalarını doğrudan genişletir)
+  pipeline  : /reconstruct'taki refine_nose (NOSE3D_ALAR_FLARE_MM; varsayılan sabit kanat önceli +2 mm)
   tri       : --tri-module ile verilen prototip (MP burun noktası üçgenleme; scratchpad nose_tri)
 Kapı (herhangi bir burun değişikliği için): ortalama burun hatası iyileşir VE hiçbir denek > 0.5 mm kötüleşmez.
 """
@@ -74,7 +80,7 @@ def cam_yaw_pitch(R_head: np.ndarray, eye: np.ndarray, cam: dict) -> tuple[float
 
 
 # ----------------------------------------------------------------------------- prepare
-def prepare(n: int, subjects: list[str] | None) -> None:
+def prepare(n: int, subjects: list[str] | None, split: str = "validation") -> None:
     import pyarrow.parquet as pq
     from huggingface_hub import HfApi, hf_hub_download
 
@@ -83,14 +89,15 @@ def prepare(n: int, subjects: list[str] | None) -> None:
     ROOT.mkdir(parents=True, exist_ok=True)
     sizes = {s.rfilename: s.size for s in HfApi().dataset_info(REPO, files_metadata=True).siblings}
     dl = lambda f: hf_hub_download(REPO, f, repo_type="dataset", local_dir=ROOT)  # noqa: E731
-    meta = ["metadata/images_validation.parquet", "metadata/frames_validation.parquet", "metadata/cameras.json"]
+    meta = [f"metadata/images_{split}.parquet", "metadata/cameras.json"]
     for f in meta:
         dl(f)
     obs = pq.read_table(ROOT / meta[0]).to_pylist()
-    cams = json.loads((ROOT / meta[2]).read_text())
+    cams = json.loads((ROOT / meta[1]).read_text())
     allsub = sorted({o["subject_id"] for o in obs})
-    if not subjects:  # en küçük tar'lar (indirme boyutu)
-        subjects = sorted(allsub, key=lambda s: sizes[f"Images/{s}.tar"])[:n]
+    if not subjects:  # en küçük tar'lar (indirme boyutu); zaten hazırlananlar atlanır
+        done = {p.name for p in ROOT.iterdir() if (p / "gt.json").exists()}
+        subjects = sorted((s for s in allsub if s not in done), key=lambda s: sizes[f"Images/{s}.tar"])[:n]
     flame = load_flame(BACKEND / "assets", warmup=False)
     F = np.asarray(flame.faces)
     downloaded = sum(sizes[f] for f in meta)
@@ -132,7 +139,7 @@ def prepare(n: int, subjects: list[str] | None) -> None:
                 (out / f"{v}.jpg").write_bytes(data)
                 kept += len(data)
         Path(tar_path).unlink()  # yalnızca 3 görüntü kalır
-        gt = {"subject": s, "frame_id": fid, "registration_row": int(row), "neutral_score": float(score[row]),
+        gt = {"subject": s, "split": split, "frame_id": fid, "registration_row": int(row), "neutral_score": float(score[row]),
               "cameras": {v: {"camera_id": c, "yaw_deg": angles[c][0], "pitch_deg": angles[c][1], **cams[s][c]}
                           for v, c in pick.items()},
               "vertices_world_mm": G.tolist(), "max_edge_mm": float(edges.max()), "median_edge_mm": float(np.median(edges))}
@@ -221,12 +228,12 @@ def run(variants: list[str], tri_module: Path | None, only: list[str] | None) ->
         gt = json.loads((p / "gt.json").read_text())
         G = np.asarray(gt["vertices_world_mm"])
         Rh, _ = head_frame(flame, G)
-        fit, dets, _, fit_ms = fit_subject(flame, lm, p)
+        fit, dets, images, fit_ms = fit_subject(flame, lm, p)
         base = evaluate(flame, fit.vertices, G, Rh, A)
-        base_rows[p.name] = (fit, dets, G, Rh, base, fit_ms)
+        base_rows[p.name] = (fit, dets, G, Rh, base, fit_ms, images)
         print(f"{p.name}: fit {fit_ms:.0f} ms, yaw " + " ".join(f"{v} {c.yaw_deg:+.0f}" for v, c in fit.cameras.items()))
     offsets = {k: np.asarray(r[4]["offset"]) for k, r in base_rows.items()}
-    for name, (fit, dets, G, Rh, base, fit_ms) in base_rows.items():
+    for name, (fit, dets, G, Rh, base, fit_ms, images) in base_rows.items():
         for v in variants:
             t0 = time.perf_counter()
             extra = ""
@@ -236,6 +243,32 @@ def run(variants: list[str], tri_module: Path | None, only: list[str] | None) ->
                 loo = np.mean([o for k, o in offsets.items() if k != name], 0)
                 res = evaluate(flame, placement_variant(flame, fit.vertices, base, loo, Rh), G, Rh, A)
                 extra = f"LOO ofset {np.round(loo, 1).tolist()}"
+            elif v in ("width_const", "width_const_flare"):  # A: diğer 5 deneğin ortalama kanat hatası (LOO)
+                from app.nose_regions import TOOLS, apply_tools, build_nose_regions
+
+                tool = "alar_flare" if v.endswith("flare") else "alar_base_width"
+                loo = np.mean([base_rows[k][4]["measures"]["alar_width"] for k in base_rows if k != name])
+                spec = next(t for t in TOOLS if t.id == tool)
+                val = float(np.clip(-loo / (base["sRt"][0] * 1e-3), spec.min, spec.max))  # GT mm → fit çerçevesi mm
+                regions = build_nose_regions(fit.vertices, np.asarray(flame.faces))
+                res = evaluate(flame, apply_tools(fit.vertices, regions, {tool: val}), G, Rh, A)
+                extra = f"{tool} {val:+.2f} (LOO hedef {-loo:+.1f} mm)"
+            elif v in ("width_photo", "width_photo_flare"):  # B: ön fotoğraftaki kanat/göz oranı
+                from app.nose_refine import width_from_photo
+
+                rep = {}
+                tool = "alar_flare" if v.endswith("flare") else "alar_base_width"
+                V1 = width_from_photo(flame, fit.vertices, fit.cameras["front"], images["front"],
+                                      dets["front"].points478, tool=tool, report=rep)
+                res = evaluate(flame, V1, G, Rh, A)
+                extra = (f"{tool} {rep['value_mm']:+.2f} (ham {rep['raw_mm']:+.2f}) oran foto {rep['photo_ratio']:.3f}"
+                         f" MP {rep['mp_ratio']:.3f} mesh {rep['mesh_ratio_before']:.3f}→{rep['mesh_ratio_after']:.3f}")
+            elif v == "pipeline":  # /reconstruct'taki nose adımı birebir (refine_nose, bayraklar ortamdan)
+                from app.nose_refine import refine_nose
+
+                rep = {}
+                res = evaluate(flame, refine_nose(flame, fit, images, flame.masks["nose"], dets=dets, report=rep), G, Rh, A)
+                extra = f"alar_flare {rep.get('alar_flare_mm', 0):+.1f} mm (fit birimi {rep.get('alar_flare_fit_units', 0):+.2f})"
             elif v == "tri":
                 rep: dict = {}
                 V1 = tri.refine(flame, fit.vertices, dets, fit.cameras, idx, report=rep)
@@ -256,6 +289,9 @@ def run(variants: list[str], tri_module: Path | None, only: list[str] | None) ->
             print(f"| {k} | {r['face_mean']:.2f} / {r['face_max']:.1f} | {r['nose_mean']:.2f} / {r['nose_max']:.1f} | "
                   + "/".join(f"{x:+.1f}" for x in r["offset"])
                   + f" | {m['length']:+.1f} | {m['alar_width']:+.1f} | {m['tip_projection']:+.1f} | {m['hump']:+.1f} | {r['ms']:.0f} | {r['extra']} |")
+        if "baseline" in per and v != "baseline":
+            print("kanat genişliği hatası önce → sonra (mm): " + ", ".join(
+                f"{k[-6:]} {per['baseline'][k]['measures']['alar_width']:+.1f}→{r['measures']['alar_width']:+.1f}" for k, r in rows.items()))
         nm = np.mean([r["nose_mean"] for r in rows.values()])
         off = np.array([r["offset"] for r in rows.values()])
         mabs = {q: np.mean([abs(r["measures"][q]) for r in rows.values()]) for q in ("length", "alar_width", "tip_projection", "hump")}
@@ -288,13 +324,14 @@ def main() -> int:
     pp = sub.add_parser("prepare")
     pp.add_argument("--n", type=int, default=6)
     pp.add_argument("--subjects", nargs="*")
+    pp.add_argument("--split", choices=["validation", "train"], default="validation")
     pr = sub.add_parser("run")
     pr.add_argument("--variants", nargs="+", default=["baseline"])
     pr.add_argument("--tri-module", type=Path)
     pr.add_argument("--only", nargs="*")
     a = ap.parse_args()
     if a.cmd == "prepare":
-        prepare(a.n, a.subjects)
+        prepare(a.n, a.subjects, a.split)
         return 0
     return run(a.variants, a.tri_module, a.only)
 
