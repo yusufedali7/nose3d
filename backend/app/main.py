@@ -3,18 +3,28 @@
 Sahibi: B
 
 Sözleşme: contracts/api.md.
-Akış: check → landmarks → fit (+ölçek) → nose → texture → export; her adım steps_ms'e yazılır.
-Henüz hazır olmayan modüller (NotImplementedError) ya da eksik varlıklar sunucuyu düşürmez:
-o adım atlanır, `warnings` listesine "STUB: ..." eklenir ve yedek (sahte) çıktı üretilir.
+Akış: check → landmarks → fit (+ölçek tahmini) → nose → texture → export (+ölçek uygulanır);
+her adım steps_ms'e yazılır. Henüz hazır olmayan modüller (NotImplementedError / fonksiyon yok)
+ya da eksik varlıklar sunucuyu düşürmez: o adım atlanır, `warnings` listesine "STUB: ..." eklenir
+ve yedek (sahte) çıktı üretilir.
 
-A modülleriyle örtük arayüz (yoksa ilgili adım atlanır, uyarı yazılır):
-- fit.FitResult.eye_centers: (2, 3) göz merkezleri (metre) → metrik ölçek için mesh IPD.
-- FlameModel.nose_mask: burun vertex indeksleri → nose_refine.refine_nose.
+A modülleri (a-fitting) ile arayüz:
+- flame_model.load_flame(ASSETS_DIR, device) → FlameModel (.faces, .masks, .mp_landmark_indices);
+  varlıklar backend/assets/ altında dosya ADIYLA aranır.
+- landmarks.Landmarks(ASSETS_DIR, flame.mp_landmark_indices).detect(rgb) → Detection | None
+- fit.fit_detections(flame, dets, debug_dir, images) → FitResult (vertices: kafa çerçevesi, orijin
+  gözlerin ortası, ölçek 1; cameras: fit.Camera, OpenCV kuralı)
+- nose_refine.refine_nose(flame, fit, images, flame.masks["nose"], dets=dets) → (5023, 3)
+
+Ölçek: perspektifte (s·X, s·t) aynı görüntüyü verir; fit kameraları ölçeksiz vertex'lerle tutarlıdır.
+Bu yüzden nose ve texture fit çerçevesinde çalışır, metrik ölçek yalnızca export'ta uygulanır.
 """
 
 from __future__ import annotations
 
+import inspect
 import logging
+import os
 import secrets
 import time
 from contextlib import asynccontextmanager, contextmanager
@@ -37,13 +47,10 @@ from . import nose_refine, nose_regions, scale, texture
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 ASSETS_DIR = BACKEND_DIR / "assets"
 OUTPUTS_DIR = BACKEND_DIR / "outputs"
-FLAME_DIR = ASSETS_DIR / "flame"
-LANDMARKER_PATH = ASSETS_DIR / "mediapipe" / "face_landmarker.task"
-
 STEP_NAMES = ("check", "landmarks", "fit", "nose", "texture", "export")
 VIEW_FIELDS = ("front", "right45", "left45", "right90", "left90")
-LANDMARK_VIEWS = ("front", "right45", "left45")  # ±90°'de MediaPipe'a güvenilmez
 TEXTURE_VIEWS = ("front",)  # doku v1: yalnızca ön; v2'de ±45 eklenecek
+DEBUG_OVERLAYS = os.environ.get("NOSE3D_DEBUG", "1") != "0"  # fit overlay PNG'leri (hız turunda 0)
 MAX_SIDE_PX = 1024
 TEXTURE_SIZE = 1024
 
@@ -81,31 +88,64 @@ def _attempt(label: str, warnings: list[str], fn, *args, **kwargs):
     return None
 
 
+def _a_func(module, name: str, warnings: list[str]):
+    """A modülündeki fonksiyonu/sınıfı döndürür; dalda henüz yoksa STUB uyarısı ekleyip None döner."""
+    fn = getattr(module, name, None)
+    if fn is None:
+        warnings.append(f"STUB: {module.__name__.rsplit('.', 1)[-1]}.{name} henüz hazır değil")
+    return fn
+
+
+def _load_uv(warnings: list[str]):
+    """UV düzeni (vt, ft). Önce A'nın load_uv_template'i (flame_uv.npz); o yoksa FLAME_texture.npz'den
+    YALNIZCA vt/ft okunur (istatistiksel doku kullanılmaz)."""
+    probe: list[str] = []
+    uv = _attempt("flame_model.load_uv_template", probe, flame_model.load_uv_template, ASSETS_DIR)
+    if uv is not None:
+        return uv
+    hits = sorted(ASSETS_DIR.rglob("FLAME_texture.npz"))
+    if not hits:
+        warnings.extend(probe)
+        return None
+    with np.load(hits[0]) as z:
+        uv = (z["vt"].astype(np.float64), z["ft"].astype(np.int64))
+    warnings.append("UV: flame_uv.npz yok, FLAME_texture.npz'den yalnızca vt/ft okundu")
+    return uv
+
+
 def _load_models() -> tuple[dict, list[str]]:
     """Modelleri BİR KEZ yükler (plan §7.1). Eksikler None kalır, uyarıları döner."""
     warnings: list[str] = []
-    models: dict = {"landmarker": None, "flame": None, "uv": None, "uv_raster": None}
+    models: dict = {"landmarks": None, "flame": None, "uv": None, "uv_raster": None}
     gpu, cuda = _gpu_info()
     device = "cuda" if cuda else "cpu"
 
-    if LANDMARKER_PATH.exists():
-        models["landmarker"] = _attempt("landmarks.load_landmarker", warnings, landmarks_mod.load_landmarker, LANDMARKER_PATH)
-    else:
-        warnings.append(f"STUB: MediaPipe modeli yok ({LANDMARKER_PATH.relative_to(BACKEND_DIR)})")
+    models["flame"] = _attempt("flame_model.load_flame", warnings, flame_model.load_flame, ASSETS_DIR, device)
+    Landmarks = _a_func(landmarks_mod, "Landmarks", warnings)
+    if Landmarks is not None and models["flame"] is not None:
+        models["landmarks"] = _attempt(
+            "landmarks.Landmarks", warnings, Landmarks, ASSETS_DIR, getattr(models["flame"], "mp_landmark_indices", None)
+        )
 
-    if FLAME_DIR.is_dir() and any(FLAME_DIR.iterdir()):
-        models["flame"] = _attempt("flame_model.load_flame", warnings, flame_model.load_flame, FLAME_DIR, device)
-        uv = _attempt("flame_model.load_uv_template", warnings, flame_model.load_uv_template, FLAME_DIR)
-        if uv is not None:
-            models["uv"] = uv
-            t0 = time.perf_counter()
-            models["uv_raster"] = texture.rasterize_uv(uv[0], uv[1], TEXTURE_SIZE)
-            log.info("UV raster %d² hazır (%d ms)", TEXTURE_SIZE, (time.perf_counter() - t0) * 1000)
-    else:
-        warnings.append(f"STUB: FLAME varlıkları yok ({FLAME_DIR.relative_to(BACKEND_DIR)})")
+    uv = _load_uv(warnings)
+    if uv is not None:
+        models["uv"] = uv
+        t0 = time.perf_counter()
+        models["uv_raster"] = texture.rasterize_uv(uv[0], uv[1], TEXTURE_SIZE)
+        log.info("UV raster %d² hazır (%d ms)", TEXTURE_SIZE, (time.perf_counter() - t0) * 1000)
 
     log.info("Modeller yüklendi: %s | device=%s gpu=%s", {k: v is not None for k, v in models.items()}, device, gpu)
     return models, warnings
+
+
+def _mesh_ipd(flame, vertices: np.ndarray) -> float | None:
+    """Mesh'teki göz küresi merkezleri arası mesafe (FLAME_masks: left_eyeball / right_eyeball)."""
+    masks = getattr(flame, "masks", None) or {}
+    if "left_eyeball" not in masks or "right_eyeball" not in masks:
+        return None
+    left = vertices[np.asarray(masks["left_eyeball"])].mean(0)
+    right = vertices[np.asarray(masks["right_eyeball"])].mean(0)
+    return float(np.linalg.norm(left - right))
 
 
 @asynccontextmanager
@@ -232,38 +272,50 @@ async def reconstruct(
             issues = _attempt("check.check_images", warnings, check_mod.check_images, images) or []
             warnings += [f"{i['view']}: {i['message_tr']}" for i in issues]
 
+    flame = models["flame"]
+
     with timer.step("landmarks"):
-        lms: dict[str, np.ndarray] = {}
-        if models["landmarker"] is not None:
-            for view in LANDMARK_VIEWS:
-                if view in images:
-                    lm = _attempt(f"landmarks.detect_landmarks[{view}]", warnings, landmarks_mod.detect_landmarks, models["landmarker"], images[view])
-                    if lm is not None:
-                        lms[view] = lm
+        dets: dict = {}
+        if models["landmarks"] is not None:
+            for view, img in images.items():  # fit hangi görünümleri kullanacağına kendisi karar verir
+                det = _attempt(f"landmarks.detect[{view}]", warnings, models["landmarks"].detect, img)
+                if det is not None:
+                    dets[view] = det
+                else:
+                    warnings.append(f"{view}: yüz bulunamadı")
         else:
             warnings.append("STUB: landmark adımı atlandı")
 
     with timer.step("fit"):
         fit = None
-        if models["flame"] is not None and lms:
-            sizes = {v: images[v].shape[:2] for v in lms}
-            fit = _attempt("fit.fit_multiview", warnings, fit_mod.fit_multiview, models["flame"], lms, sizes)
+        fit_detections = _a_func(fit_mod, "fit_detections", warnings) if flame is not None else None
+        if fit_detections is not None and "front" in dets:
+            fit = _attempt(
+                "fit.fit_detections", warnings, fit_detections, flame, dets,
+                debug_dir=out_dir / "debug" if DEBUG_OVERLAYS else None, images=images,
+            )
         else:
-            warnings.append("STUB: fit adımı atlandı")
-        vertices = None if fit is None else np.asarray(fit.vertices, dtype=np.float64)
+            warnings.append("STUB: fit adımı atlandı" + ("" if "front" in dets or not dets else " (ön fotoğrafta yüz yok)"))
+        vertices = None if fit is None else np.asarray(fit.vertices, dtype=np.float64)  # fit çerçevesi, ölçek 1
+        metric_scale = None
         if vertices is not None:
-            eyes = getattr(fit, "eye_centers", None)
-            if eyes is not None and "front" in lms:
-                est = _attempt("scale.estimate_scale", warnings, scale.estimate_scale, lms["front"], float(np.linalg.norm(np.subtract(*eyes))))
+            log.info("fit iç adımları: %s | px hata: %s", getattr(fit, "steps_ms", {}), getattr(fit, "px_error", {}))
+            ipd = _mesh_ipd(flame, vertices)
+            if ipd and "front" in dets:
+                est = _attempt("scale.estimate_scale", warnings, scale.estimate_scale, dets["front"].points478, ipd)
                 if est is not None:
-                    vertices = scale.apply_scale(vertices, est.scale)
+                    metric_scale = est.scale
                     log.info("ölçek=%.4f kaynak=%s IPD=%.1f mm", est.scale, est.source, est.target_ipd_m * 1000)
             else:
-                warnings.append("STUB: metrik ölçek atlandı (eye_centers yok)")
+                warnings.append("metrik ölçek atlandı (göz küresi maskesi yok)")
 
     with timer.step("nose"):
         if vertices is not None:
-            refined = _attempt("nose_refine.refine_nose", warnings, nose_refine.refine_nose, models["flame"], fit, images, getattr(models["flame"], "nose_mask", None))
+            nose_mask = (getattr(flame, "masks", None) or {}).get("nose")
+            extra = {"dets": dets} if "dets" in inspect.signature(nose_refine.refine_nose).parameters else {}
+            refined = _attempt(
+                "nose_refine.refine_nose", warnings, nose_refine.refine_nose, flame, fit, images, nose_mask, **extra
+            )
             if refined is not None:
                 vertices = np.asarray(refined, dtype=np.float64)
         else:
@@ -273,20 +325,23 @@ async def reconstruct(
         tex = None
         if vertices is not None and models["uv"] is not None:
             views = {v: images[v] for v in TEXTURE_VIEWS if v in images}
+            # fit çerçevesindeki (ölçeksiz) vertex'ler + fit kameraları: izdüşüm tutarlı kalır
             tex = _attempt(
                 "texture.bake_texture", warnings, texture.bake_texture,
-                vertices, models["flame"].faces, models["uv"][0], models["uv"][1], views, fit.cameras,
+                vertices, flame.faces, models["uv"][0], models["uv"][1], views, fit.cameras,
                 raster=models["uv_raster"],
             )
         else:
             warnings.append("STUB: doku adımı atlandı")
 
     with timer.step("export"):
+        if vertices is not None and metric_scale is not None:
+            vertices = scale.apply_scale(vertices, metric_scale)  # orijin = gözlerin ortası
         real = vertices is not None and models["uv"] is not None
         if real:
             if tex is None:
                 tex = np.full((TEXTURE_SIZE, TEXTURE_SIZE, 3), texture.DEFAULT_SKIN_RGB, dtype=np.uint8)
-            faces = np.asarray(models["flame"].faces)
+            faces = np.asarray(flame.faces)
             uv, uv_faces = models["uv"]
             real = _attempt("export.export_glb", warnings, export_mod.export_glb, vertices, faces, uv, uv_faces, tex, out_dir / "head.glb") is not None
             if real:
@@ -295,7 +350,7 @@ async def reconstruct(
             _write_stub_glb(out_dir / "head.glb")
         regions = None
         if vertices is not None:
-            regions = _attempt("nose_regions.build_nose_regions", warnings, nose_regions.build_nose_regions, vertices, np.asarray(models["flame"].faces))
+            regions = _attempt("nose_regions.build_nose_regions", warnings, nose_regions.build_nose_regions, vertices, np.asarray(flame.faces))
         if regions is None or _attempt("export.write_nose_regions", warnings, export_mod.write_nose_regions, regions, out_dir / "nose_regions.json") is None:
             export_mod.write_nose_regions(_stub_regions(), out_dir / "nose_regions.json")
 

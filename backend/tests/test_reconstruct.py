@@ -55,36 +55,52 @@ def test_reconstruct_stub_does_not_crash(client):
 
 
 def test_reconstruct_real_path_with_fake_flame(client, monkeypatch):
+    """A'nın a-fitting API'sini taklit eden sahtelerle gerçek yol: Landmarks.detect → fit_detections → doku → export."""
     v, f, uv = uv_sphere()
-    flame = SimpleNamespace(faces=f, nose_mask=None)
-    main.app.state.models.update(
-        landmarker=object(), flame=flame, uv=(uv, f), uv_raster=rasterize_uv(uv, f, main.TEXTURE_SIZE)
+    left_eye, right_eye = 100, 120  # küre vertex'leri göz küresi "maskesi" olarak
+    mesh_ipd = float(np.linalg.norm(v[left_eye] - v[right_eye]))
+    flame = SimpleNamespace(
+        faces=f, masks={"left_eyeball": [left_eye], "right_eyeball": [right_eye], "nose": [0, 1]}, mp_landmark_indices=None
     )
-    main.app.state.startup_warnings = []
 
-    lm = np.zeros((478, 3))
+    lm = np.zeros((478, 2))
     for idx, ex in ((IRIS_A, 300.0), (IRIS_B, 500.0)):  # iris 40 px, IPD 200 px → 58.5 mm
         c, p1, p2, p3, p4 = idx
-        lm[[c, p1, p2, p3, p4], :2] = [(ex, 400), (ex + 20, 400), (ex, 380), (ex - 20, 400), (ex, 420)]
+        lm[[c, p1, p2, p3, p4]] = [(ex, 400), (ex + 20, 400), (ex, 380), (ex - 20, 400), (ex, 420)]
 
-    monkeypatch.setattr(main.landmarks_mod, "detect_landmarks", lambda lmk, img: lm)
+    class FakeLandmarks:  # landmarks.Landmarks gibi
+        def detect(self, image):
+            return SimpleNamespace(image_size=image.shape[:2], points478=lm, yaw=0.0, pitch=0.0, roll=0.0)
+
+    main.app.state.models.update(
+        landmarks=FakeLandmarks(), flame=flame, uv=(uv, f), uv_raster=rasterize_uv(uv, f, main.TEXTURE_SIZE)
+    )
+    main.app.state.startup_warnings = []
     monkeypatch.setattr(main.check_mod, "check_images", lambda imgs: [])
-    eyes = np.array([[-0.0325, 0.0, 0.09], [0.0325, 0.0, 0.09]])  # mesh IPD 65 mm
-    fake_fit = SimpleNamespace(vertices=v, cameras={"front": front_camera()}, eye_centers=eyes)
-    monkeypatch.setattr(main.fit_mod, "fit_multiview", lambda fl, lms, sizes: fake_fit)
-    # nose_refine ve nose_regions hâlâ NotImplementedError → STUB uyarısı, çökme yok
+
+    calls = {}
+
+    def fake_fit_detections(fl, dets, debug_dir=None, images=None):  # fit.fit_detections gibi
+        calls.update(flame=fl, views=sorted(dets), images=sorted(images or {}))
+        return SimpleNamespace(vertices=v, cameras={"front": front_camera()}, steps_ms={}, px_error={})
+
+    monkeypatch.setattr(main.fit_mod, "fit_detections", fake_fit_detections, raising=False)
+    # nose_refine ve nose_regions bu dalda hâlâ NotImplementedError → STUB uyarısı, çökme yok
 
     r = client.post("/reconstruct", files=files(jpg(gradient_image())))
     assert r.status_code == 200, r.text
     body = r.json()
     w = " | ".join(body["warnings"])
-    assert "fit" not in w and "doku" not in w and "HATA" not in w
+    assert "fit" not in w and "doku" not in w and "HATA" not in w and "ölçek" not in w, w
     assert "STUB: nose_refine.refine_nose" in w and "STUB: nose_regions.build_nose_regions" in w
+    assert calls["flame"] is flame and calls["views"] == sorted(REQUIRED) and calls["images"] == sorted(REQUIRED)
 
     out = main.OUTPUTS_DIR / body["model_id"]
     mesh = trimesh.load(out / "head.glb", process=False, force="mesh")
-    expected = v * (0.0585 / 0.065)  # metrik ölçek uygulandı
+    expected = v * (0.0585 / mesh_ipd)  # metrik ölçek yalnızca export'ta uygulandı
     assert np.allclose(mesh.vertices[: len(v)], expected, atol=1e-6)
     assert (out / "obj" / "head.obj").exists()
     tex = np.asarray(mesh.visual.material.baseColorTexture)
     assert tex.shape[:2] == (main.TEXTURE_SIZE, main.TEXTURE_SIZE)
+    # OpenCV kamerasıyla fotoğraftan gerçekten renk alındı (yanlış kuralda ptp = 0, düz ten rengi)
+    assert np.ptp(tex[..., 0]) > 60 and np.ptp(tex[..., 1]) > 60
