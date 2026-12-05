@@ -51,37 +51,6 @@ function Arrowheads({ id }: { id: string }) {
   )
 }
 
-/** Giriş çizimi: profil, burun uzunluğu ölçüsü ve burun–dudak açısı yayı, köşede antet kutusu. */
-export function HeroDrawing() {
-  return (
-    <svg className="lp-drawing" viewBox="40 20 480 480" role="img" aria-label="Sağ profil teknik çizimi: burun uzunluğu 46,2 mm, burun–dudak açısı 102°">
-      <Arrowheads id="hero" />
-      <ProfileLines draw />
-      {/* Burun uzunluğu: nasion → uç, profile paralel ötelenmiş */}
-      <g className="red-line draw-late">
-        <path d="M352 230 L373 219 M394 312 L415 301" className="ext" pathLength={1} />
-        <path d="M371 220 L413 302" markerStart="url(#hero-a)" markerEnd="url(#hero-a)" pathLength={1} />
-      </g>
-      <text className="dim-text fade-late" x="420" y="252">46,2 mm</text>
-      {/* Burun–dudak açısı */}
-      <g className="red-line draw-late">
-        <path d="M358 322 L400 306 M358 322 L368 356" className="ext" pathLength={1} />
-        <path d="M383.6 312.4 A27 27 0 0 1 366 347.8" pathLength={1} />
-      </g>
-      <text className="dim-text fade-late" x="392" y="352">102°</text>
-      {/* Antet kutusu */}
-      <g className="title-box fade-late">
-        <rect x="276" y="456" width="238" height="36" />
-        <line x1="344" y1="456" x2="344" y2="492" />
-        <line x1="436" y1="456" x2="436" y2="492" />
-        <text x="310" y="478" textAnchor="middle">Şekil 1</text>
-        <text x="390" y="478" textAnchor="middle">Sağ profil</text>
-        <text x="475" y="478" textAnchor="middle">Ölçek 1:1</text>
-      </g>
-    </svg>
-  )
-}
-
 /** Ölçümler bölümü: aynı profil üzerinde dört ölçü. */
 export function MeasureDrawing() {
   return (

@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import './landing.css'
-import { CompareDrawing, DashedArrow, HeroDrawing, MeasureDrawing, StepEdit, StepModel, StepPhotos } from './drawings'
+import HeroHead3D from './HeroHead3D'
+import { CompareDrawing, DashedArrow, MeasureDrawing, StepEdit, StepModel, StepPhotos } from './drawings'
 
 type LandingPageProps = {
   onStart: () => void
@@ -93,7 +94,14 @@ export default function LandingPage({ onStart }: LandingPageProps) {
   return (
     <div className="lp">
       <header className="lp-bar">
-        <a className="lp-logo" href="#top">Burun Simülasyonu</a>
+        <a className="brand lp-logo" href="#top">
+          <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M12 4 C12 9 13 12 15 15 C17 18 21 21 21 23 C21 25 18 25 16 24.5 M16 24.5 C16 26 15 27 13 28" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M3 16 H29" stroke="var(--accent)" strokeWidth="1" />
+          </svg>
+          <span className="brand-name">nose3d</span>
+          <span className="brand-caption">3D burun simülasyonu</span>
+        </a>
         <nav aria-label="Sayfa bölümleri">
           <a href="#nasil-calisir">Nasıl çalışır</a>
           <a href="#olcumler">Ölçümler</a>
@@ -105,25 +113,26 @@ export default function LandingPage({ onStart }: LandingPageProps) {
       <main id="top">
         <section className="lp-hero">
           <div className="lp-hero-text">
-            <p className="lp-kicker">3D burun simülasyonu</p>
+            <span className="lp-kicker">3D burun simülasyonu</span>
             <h1>Ameliyattan önce, milimetresiyle gör.</h1>
             <p className="lp-lead">
               Telefonla çekilmiş üç fotoğraftan yüzünüzün 3D modelini çıkarır; burnu milimetre ve derece cinsinden
               düzenler, öncesi ve sonrasını yan yana gösterir.
             </p>
             <div className="lp-actions">
-              <button type="button" className="lp-btn lp-btn-red" onClick={onStart}>Fotoğraflarını yükle</button>
+              <button type="button" className="lp-btn lp-btn-red" onClick={onStart}>Fotoğraflarını yükle <span aria-hidden="true">→</span></button>
               <a className="lp-btn lp-btn-outline" href="#nasil-calisir">Nasıl çalışır?</a>
             </div>
           </div>
           <figure className="lp-hero-figure">
-            <HeroDrawing />
+            <HeroHead3D />
+            <figcaption>Örnek model · görsel temsilidir</figcaption>
           </figure>
         </section>
 
         <section className="lp-section" id="nasil-calisir">
           <header className="lp-section-head">
-            <span className="lp-section-no">§ 1</span>
+            <span className="lp-section-no">Nasıl çalışır</span>
             <h2>Üç adım</h2>
           </header>
           <ol className="lp-steps">
@@ -146,7 +155,7 @@ export default function LandingPage({ onStart }: LandingPageProps) {
           </figure>
           <div>
             <header className="lp-section-head">
-              <span className="lp-section-no">§ 2</span>
+              <span className="lp-section-no">Ölçümler</span>
               <h2>Her kaydırıcı gerçek bir milimetre.</h2>
             </header>
             <dl className="lp-measure-list">
@@ -167,7 +176,7 @@ export default function LandingPage({ onStart }: LandingPageProps) {
 
         <section className="lp-section" aria-labelledby="oncesi-sonrasi">
           <header className="lp-section-head">
-            <span className="lp-section-no">§ 3</span>
+            <span className="lp-section-no">Karşılaştırma</span>
             <h2 id="oncesi-sonrasi">Öncesi / Sonrası</h2>
           </header>
           <CompareCurtain />
@@ -176,7 +185,7 @@ export default function LandingPage({ onStart }: LandingPageProps) {
 
         <section className="lp-section lp-privacy" id="gizlilik">
           <header className="lp-section-head">
-            <span className="lp-section-no">§ 4</span>
+            <span className="lp-section-no">Gizlilik</span>
             <h2>Fotoğraflarınız sizde kalır.</h2>
           </header>
           <ul>
@@ -197,7 +206,7 @@ export default function LandingPage({ onStart }: LandingPageProps) {
 
       <footer className="lp-footer">
         <p>Bu araç tıbbi karar yerine geçmez. Sonuçlar bir simülasyondur, cerrahi sonucu garanti etmez.</p>
-        <span>Burun Simülasyonu · <span className="lp-mono">2026</span></span>
+        <span>nose3d · <span className="lp-mono">2026</span></span>
       </footer>
     </div>
   )
