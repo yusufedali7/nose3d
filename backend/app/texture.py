@@ -8,8 +8,8 @@ Birden fazla görünüm verilirse ağırlık = max(0, n·v)^k ile harmanlanır.
 
 Kurallar:
 - Doku görüntüsünde satır 0 = v=1 (OBJ/trimesh kuralı; GLB'ye yazarken trimesh çevirir).
-- Kamera kuralı (glTF/OpenGL): X_cam = R·X + t, kamera −Z'ye bakar,
-  u = W/2 + f·x/(−z), v = H/2 − f·y/(−z). fit.Camera bu kurala uymalı (A ile doğrula).
+- Kamera kuralı = fit.Camera (A), OpenCV: X_cv = R·X_head + t (x sağ, y aşağı, z ileri),
+  u = W/2 + f·x/z, v = H/2 + f·y/z; z > 0 kameranın önü. X_head: fit çerçevesi (ölçeksiz).
 - Üçgenler dışa bakan CCW sarımda olmalı (glTF ile aynı).
 """
 
@@ -67,15 +67,18 @@ def rasterize_uv(uv: np.ndarray, uv_faces: np.ndarray, size: int = 1024) -> UVRa
 
 
 def project_points(points: np.ndarray, cam) -> tuple[np.ndarray, np.ndarray]:
-    """(N,3) dünya noktalarını piksele izdüşürür → ((N,2) piksel xy, (N,) derinlik; >0 = kamera önünde)."""
+    """(N,3) kafa çerçevesi noktalarını piksele izdüşürür (fit.Camera.project ile aynı, OpenCV kuralı).
+
+    Returns: ((N,2) piksel xy, (N,) derinlik; > 0 = kamera önünde).
+    """
     R = np.asarray(cam.R, dtype=np.float64)
     t = np.asarray(cam.t, dtype=np.float64).reshape(3)
     H, W = cam.image_size
     Xc = points @ R.T + t
-    depth = -Xc[:, 2]
+    depth = Xc[:, 2]
     safe = np.where(np.abs(depth) < 1e-9, 1e-9, depth)
     u = W / 2.0 + cam.focal * Xc[:, 0] / safe
-    v = H / 2.0 - cam.focal * Xc[:, 1] / safe
+    v = H / 2.0 + cam.focal * Xc[:, 1] / safe
     return np.stack([u, v], axis=1), depth
 
 

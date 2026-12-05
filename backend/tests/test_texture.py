@@ -1,7 +1,7 @@
 import numpy as np
 
 from app.texture import bake_texture, project_points, rasterize_uv, vertex_normals
-from synthetic import front_camera, gradient_image, uv_sphere
+from synthetic import Cam, front_camera, gradient_image, uv_sphere
 
 
 def test_sphere_outward_normals():
@@ -16,6 +16,21 @@ def test_front_point_projects_to_center():
     assert np.allclose(xy[0], [400, 400])
     assert depth[0] > 0
     assert xy[1, 1] < 400  # +Y yukarı → görüntüde yukarı
+
+
+def test_projection_matches_fit_camera_convention():
+    """fit.Camera.project (A, OpenCV) formülüyle birebir: X_cv = R·X + t, u = W/2 + f·x/z, v = H/2 + f·y/z."""
+    from scipy.spatial.transform import Rotation
+
+    rng = np.random.default_rng(0)
+    for yaw in (0, 45, -45, 90):
+        R = np.diag([1.0, -1.0, -1.0]) @ Rotation.from_euler("y", yaw, degrees=True).as_matrix()
+        cam = Cam(R=R, t=np.array([0.01, -0.02, 0.6]), focal=1234.0, image_size=(1000, 750))
+        X = rng.uniform(-0.1, 0.1, (50, 3))
+        Xc = X @ R.T + cam.t
+        ref = np.stack([750 / 2 + cam.focal * Xc[:, 0] / Xc[:, 2], 1000 / 2 + cam.focal * Xc[:, 1] / Xc[:, 2]], 1)
+        xy, depth = project_points(X, cam)
+        assert np.allclose(xy, ref) and np.allclose(depth, Xc[:, 2]) and (depth > 0).all()
 
 
 def test_bake_front_matches_photo():

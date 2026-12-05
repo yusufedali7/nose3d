@@ -32,9 +32,12 @@ def uv_sphere(radius=0.1, n_lat=32, n_lon=64):
     return np.array(verts), np.array(faces), np.array(uvs)
 
 
+FLIP = np.diag([1.0, -1.0, -1.0])  # GL → OpenCV kamera ekseni (fit.FLIP ile aynı)
+
+
 def front_camera(distance=0.5, focal=800.0, size=(800, 800)) -> Cam:
-    """Orijine +Z'den bakan kamera (glTF kuralı)."""
-    return Cam(R=np.eye(3), t=np.array([0.0, 0.0, -distance]), focal=focal, image_size=size)
+    """Orijine +Z'den bakan kamera, fit.Camera kuralında (OpenCV: X_cv = R·X + t, z ileri)."""
+    return Cam(R=FLIP.copy(), t=np.array([0.0, 0.0, distance]), focal=focal, image_size=size)
 
 
 def gradient_image(size=(800, 800)) -> np.ndarray:
