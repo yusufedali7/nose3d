@@ -42,7 +42,7 @@ from . import export as export_mod
 from . import fit as fit_mod
 from . import flame_model
 from . import landmarks as landmarks_mod
-from . import nose_refine, nose_regions, scale, texture, video_frames
+from . import nose_refine, nose_regions, scale, texture, texture_fill, video_frames
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 ASSETS_DIR = BACKEND_DIR / "assets"
@@ -378,8 +378,16 @@ async def reconstruct(
                 "texture.bake_texture", warnings, texture.bake_texture,
                 vertices, flame.faces, models["uv"][0], models["uv"][1], views, fit.cameras,
                 raster=models["uv_raster"], eyes=eyes or None, nose=masks.get("nose"), timings=tex_ms,
-                view_weights={v: VIDEO_TEXTURE_WEIGHT for v in video_images},
+                view_weights={v: VIDEO_TEXTURE_WEIGHT for v in video_images}, return_mask=True,
             )
+            if tex is not None:  # A: görülmeyen bölge dolgusu (ayna + saç/boyun/kulak rengi), görülenler korunur
+                tex, seen = tex
+                if texture_fill.ENABLED:
+                    t0 = time.perf_counter()
+                    filled = _attempt("texture_fill.fill_unseen", warnings, texture_fill.fill_unseen, tex, seen,
+                                      vertices, flame.faces, models["uv_raster"], masks, views, fit.cameras)
+                    tex = filled if filled is not None else tex
+                    tex_ms["fill_unseen"] = round((time.perf_counter() - t0) * 1000)
             log.info("doku iç adımları: %s | görünümler: %s", tex_ms, sorted(views))
             if DEBUG_OVERLAYS:  # son mesh'in fotoğrafa izdüşümü: eksen/ayna hatası kanıtı
                 for v in fit.cameras:
