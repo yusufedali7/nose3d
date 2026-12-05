@@ -49,6 +49,12 @@ RING_M = 0.010  # burun maskesi etrafındaki geçiş halkası
 CAP_M = 0.006  # ‖δ‖ sert üst sınırı
 W_LAP, W_SYM = 2e4, 1e3
 ALAR_FLARE_MM = float(os.environ.get("NOSE3D_ALAR_FLARE_MM", "1.0"))  # sabit kanat genişliği önceli; 0 → kapalı
+# Burun "ortalamadan uzaklaştırma" (de-shrinkage): fit burnu FLAME ortalamasına çekiyor (Ava256: kanat/uzunluk
+# farkının ~yarısı, uç çıkıklığının ~hiçbiri korunuyor). Bantta (fit − hizalı ortalama) farkı k ile çarpılır.
+# NOSE3D_NOSE_DESHRINK = k (1 → kapalı); NOSE3D_NOSE_DESHRINK_X = yanal (x, genişlik) bileşen için ayrı k (boş → k).
+_KX_ENV = os.environ.get("NOSE3D_NOSE_DESHRINK_X", "")
+DESHRINK_K = float(os.environ.get("NOSE3D_NOSE_DESHRINK", "1.0"))
+DESHRINK_KX = float(_KX_ENV) if _KX_ENV else None
 
 
 # ----------------------------------------------------------------------------- ortak δ motoru
@@ -202,6 +208,58 @@ def apply_alar_width_prior(flame, V: np.ndarray, mm_to_fit: float = 1.0, value_m
     return out
 
 
+_MEAN: dict = {}
+
+
+def mean_head(flame) -> np.ndarray:
+    """FLAME ortalama şekli (β = 0), fit ile aynı çerçeve: sıfır poz, orijin göz ortası, metre."""
+    key = id(flame)
+    if key not in _MEAN:
+        with torch.no_grad():
+            M = flame()
+            _MEAN[key] = (M - flame.eye_midpoint(M)[:, None])[0].cpu().numpy().astype(np.float64)
+    return _MEAN[key]
+
+
+def _similarity(src: np.ndarray, dst: np.ndarray) -> tuple[float, np.ndarray, np.ndarray]:
+    """dst ≈ s·R·src + t (Umeyama)."""
+    mu_s, mu_d = src.mean(0), dst.mean(0)
+    S, D = src - mu_s, dst - mu_d
+    U, sig, Vt = np.linalg.svd(D.T @ S / len(src))
+    E = np.diag([1.0, 1.0, np.sign(np.linalg.det(U @ Vt))])
+    R = U @ E @ Vt
+    s = float((sig * np.diag(E)).sum() / S.var(0).sum())
+    return s, R, mu_d - s * R @ mu_s
+
+
+def deshrink_nose(flame, V: np.ndarray, k: float, kx: float | None = None, band: NoseBand | None = None,
+                  report: dict | None = None) -> np.ndarray:
+    """Burun bandında V' = V + w·(k−1)·D, D = V − hizalı ortalama (yanal x bileşeni kx ile). ‖ek‖ ≤ CAP_M.
+
+    Ortalama kafa, burun DIŞI yüze benzerlik dönüşümüyle hizalanır → D yalnızca burnun kendi şekil farkıdır
+    (kafa boyutu/yerleşimi değil). w: NoseBand ağırlığı (burunda 1, 10 mm halkada yumuşakça 0'a).
+    """
+    kx = k if kx is None else kx
+    V = np.asarray(V, dtype=np.float64)
+    if k == 1.0 and kx == 1.0:
+        return V
+    nose = np.asarray(flame.masks["nose"])
+    ref = np.setdiff1d(np.asarray(flame.masks["face"]), nose)
+    s, R, t = _similarity(mean_head(flame)[ref], V[ref])
+    M = s * mean_head(flame) @ R.T + t
+    band = band or NoseBand(flame, V, nose)
+    D = V[band.idx] - M[band.idx]
+    add = band.w[:, None] * D * np.array([kx - 1.0, k - 1.0, k - 1.0])
+    n = np.linalg.norm(add, axis=1)
+    add *= np.minimum(1.0, CAP_M / (n + 1e-12))[:, None]  # mevcut 6 mm sert sınır
+    out = V.copy()
+    out[band.idx] += add
+    if report is not None:
+        report.update(deshrink_k=k, deshrink_kx=kx, deshrink_max_mm=float(np.linalg.norm(add, axis=1).max() * 1000),
+                      deshrink_capped=int((n > CAP_M).sum()))
+    return out
+
+
 def refine_nose(flame, fit_result, images: dict, nose_mask: np.ndarray, dets: dict | None = None,
                 debug_dir: Path | None = None, report: dict | None = None) -> np.ndarray:
     """Burun iyileştirme giriş noktası (main.py "nose" adımı).
@@ -224,10 +282,11 @@ def refine_nose(flame, fit_result, images: dict, nose_mask: np.ndarray, dets: di
     has_profile = any(images.get(v) is not None for v in PROFILE_VIEWS)
     reason = "not_validated" if has_profile else "no_profile_view"
     rep: dict = {"skipped": True, "reason": reason}
-    V = V0
+    V = deshrink_nose(flame, V0, DESHRINK_K, DESHRINK_KX, report=rep)
     if ALAR_FLARE_MM:
-        V = apply_alar_width_prior(flame, V0, metric_mm_to_fit(fit_result, dets), report=rep)
-    log.info("nose_refine: kişiye özgü terim yok (%s); kanat önceli alar_flare %+.1f mm", reason, ALAR_FLARE_MM)
+        V = apply_alar_width_prior(flame, V, metric_mm_to_fit(fit_result, dets), report=rep)
+    log.info("nose_refine: de-shrink k=%.2f kx=%s; kanat önceli alar_flare %+.1f mm", DESHRINK_K,
+             DESHRINK_KX if DESHRINK_KX is not None else "k", ALAR_FLARE_MM)
     if report is not None:
         report.update(rep)
     return V

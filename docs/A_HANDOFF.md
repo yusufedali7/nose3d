@@ -54,6 +54,7 @@ Bizim kişiler, ava256 ile (legacy'ye göre): her görünümde px hatası 0.1–
 | `alar_base_width` aracı | alare noktalarını oynatmıyor, kanat hatası değişmiyor. |
 | Sabit `alar_flare` +2 | Gönderildi, sonra fit düzeltmesiyle +1'e indirildi. |
 | Sabit sapma düzeltme alanı | Kitle farkı nedeniyle yapılmadı (karar). |
+| De-shrinkage (burun farkı × k, `NOSE3D_NOSE_DESHRINK`) | 6 Ara: kapıyı geçmedi (k 1.3: 7/36 denek > 0.3 mm kötü, en kötü +1.39 mm; CV −0.06 mm). Uç çıkıklığı ve kemerde fit–GT korelasyonu 0.32 / 0.07: büyütülen şey gürültü. Kapalı (k = 1). `tools/experiments/deshrink/`. |
 
 ## Açık işler
 

@@ -33,3 +33,12 @@ backend/.venv/Scripts/python scripts/run_test_set.py <gizli_set_klasörü> --per
 - Çıktı: `outputs/testrun/<kişi>/` → `head.glb`, `changes.json`, `nose_regions.json`, `response.json`, `timing.json`; özet `outputs/testrun/timing.csv` (git'e girmez). Yüklemeden önce bu klasörü kontrol et.
 - API'ye ulaşılamazsa araç işlem hattını kendi sürecinde çalıştırır ve bunu büyük harflerle yazar.
 - Ayrıntı: [scripts/README.md](scripts/README.md)
+
+## Test verileri (yalnızca test; depoda yok, ürüne girmez)
+
+| Veri | Kaynak ve lisans | Nerede | Araç |
+|---|---|---|---|
+| Face Research Lab London Set | DeBruine & Jones (2017), figshare doi:10.6084/m9.figshare.5047666. Figshare kaydında lisans alanı boş. Katılımcılar fotoğraflarının laboratuvar/web çalışmalarında ve araştırmayı göstermek için kullanılmasına onay verdi. Kaynak gösterilerek, yalnızca test amaçlı kullanılır. | `data/london/` | `backend/tools/london_prepare.py`, `london_sheets.py` |
+| RealDenseFace-Ava256 | CC BY-NC 4.0, yalnızca değerlendirme/kalibrasyon | `data/benchmark/ava256/` | `backend/tools/benchmark_nose.py` |
+
+Yüz fotoğrafları, üretilen kafalar ve karşılaştırma sayfaları (`debug/`) commit edilmez.

@@ -79,3 +79,9 @@ Sonuç: 5.19 → 5.10…6.15 mm, kişiye göre kötüleşiyor.
 Dahil edilmeyenler:
 - Ava256 veri kümesi belgelerinden indirilen yükleme/kayıt betikleri (üçüncü taraf kodu).
 - Tek seferlik render/inceleme betikleri.
+
+## deshrink/: burnu FLAME ortalamasından uzaklaştırma (BAŞARISIZ)
+
+| Betik | İş | Sonuç |
+|---|---|---|
+| `deshrink_cv.py` | `nose_refine.deshrink_nose`: bantta (fit − hizalı ortalama) × k, yanal kx ayrı; k, kx ∈ {1, 1.3, 1.6, 2}; Ava256 36 denek, 5 katlı iç içe CV → `debug/deshrink/` | **başarısız**: en iyi tek ayar k 1.3 / kx 1 burun −0.16 mm ama > 0.3 mm kötüleşen 7/36, en kötü +1.39 mm; CV 3.80 → 3.74 mm, katların 3/5'inde k = 1 seçildi. Fit ile GT korelasyonu: kanat +0.83, uzunluk +0.59, uç çıkıklığı +0.32, kemer +0.07 → ölçek sinyali değil gürültüyü büyütüyor. Kanat hatası kitle kayması (−3.5 mm), kx > 1 daha da daraltıyor. `NOSE3D_NOSE_DESHRINK` = 1 (kapalı). |
