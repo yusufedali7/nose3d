@@ -15,7 +15,7 @@
   height: 34px;
   place-items: center;
   border-radius: 11px 11px 11px 4px;
-  color: #fffaf6;
+  color: #ffffff;
   background: var(--accent-strong);
   font-family: Georgia, serif;
   font-size: 24px;
@@ -70,8 +70,8 @@
 
 .header-action:hover,
 .new-model-button:hover {
-  border-color: #c9b9ab;
-  background: #f7f1eb;
+  border-color: #c4c9d0;
+  background: #f0f2f5;
 }
 
 .header-action-accent {
@@ -81,8 +81,8 @@
 }
 
 .header-action-accent:hover {
-  border-color: #753b2b;
-  background: #753b2b;
+  border-color: #1f2329;
+  background: #1f2329;
 }
 
 .workspace {
@@ -133,9 +133,9 @@
 
 .workspace-tabs button.is-active,
 .view-switcher button.is-active {
-  border-color: #ead9cf;
+  border-color: #d5d9df;
   color: var(--accent-strong);
-  background: #f8eee8;
+  background: #e9ecf0;
 }
 
 .workspace-summary {
@@ -178,7 +178,7 @@
   border: 1px solid var(--border);
   border-radius: 9px;
   background: var(--surface);
-  box-shadow: 0 8px 24px rgb(34 28 24 / 10%);
+  box-shadow: 0 8px 24px rgb(20 24 31 / 10%);
 }
 
 .workspace-layout {
@@ -268,8 +268,8 @@
   padding: 6px 9px;
   border: 1px solid rgb(255 255 255 / 70%);
   border-radius: 999px;
-  color: #655b51;
-  background: rgb(255 253 251 / 88%);
+  color: #5b636e;
+  background: rgb(255 255 255 / 88%);
   font-size: 10px;
   pointer-events: none;
 }
@@ -278,8 +278,8 @@
   right: auto;
   bottom: 14px;
   left: 14px;
-  color: #775037;
-  background: #f7ecdd;
+  color: #4b5563;
+  background: #eceef1;
 }
 
 .viewer-capability,
@@ -308,7 +308,7 @@
   border: 1px solid var(--border);
   border-radius: 999px;
   color: var(--muted);
-  background: rgb(255 253 251 / 92%);
+  background: rgb(255 255 255 / 92%);
   font-size: 11px;
   transform: translate(-50%, -50%);
   pointer-events: none;
@@ -340,8 +340,8 @@
   padding: 6px 9px;
   border: 1px solid rgb(255 255 255 / 80%);
   border-radius: 999px;
-  color: #51463e;
-  background: rgb(255 253 251 / 88%);
+  color: #3f4650;
+  background: rgb(255 255 255 / 88%);
   font-size: 10px;
 }
 
@@ -356,8 +356,8 @@
   padding: 7px 9px;
   border: 1px solid rgb(255 255 255 / 80%);
   border-radius: 999px;
-  color: #51463e;
-  background: rgb(255 253 251 / 90%);
+  color: #3f4650;
+  background: rgb(255 255 255 / 90%);
   font-size: 10px;
   pointer-events: none;
 }
@@ -401,10 +401,10 @@
   max-width: 240px;
   overflow: hidden;
   padding: 4px 8px;
-  border: 1px solid #ead9cf;
+  border: 1px solid #d5d9df;
   border-radius: 999px;
   color: var(--accent-strong);
-  background: #f8eee8;
+  background: #e9ecf0;
   font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;

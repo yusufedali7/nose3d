@@ -132,7 +132,7 @@
   height: 92px;
   border-radius: 5px;
   object-fit: contain;
-  background: #e9e7e5;
+  background: #eceef1;
 }
 
 .file-name {
@@ -184,7 +184,7 @@
 }
 
 .button-primary:not(:disabled):hover {
-  background: #753b2b;
+  background: #1f2329;
 }
 
 .submit-button {

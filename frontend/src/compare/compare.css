@@ -79,7 +79,7 @@
   border: 1px solid var(--border);
   border-radius: 12px;
   background: rgb(255 255 255 / 93%);
-  box-shadow: 0 8px 26px rgb(46 38 31 / 9%);
+  box-shadow: 0 8px 26px rgb(20 24 31 / 9%);
 }
 
 .wipe-control label {

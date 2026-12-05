@@ -181,7 +181,7 @@ function PlaceholderModel() {
     <Center>
       <mesh>
         <boxGeometry args={[0.1, 0.1, 0.1]} />
-        <meshStandardMaterial color="#c9a88f" />
+        <meshStandardMaterial color="#b8bec7" />
       </mesh>
     </Center>
   )
@@ -249,9 +249,9 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
             canvasRef.current = gl.domElement
           }}
         >
-          <color attach="background" args={['#f5f1ed']} />
+          <color attach="background" args={['#eef0f3']} />
           {/* Ton eşleme yok: dokunun fotoğraf renkleri korunur; yumuşak ışık (pürüzlülük 1, metalik 0). */}
-          <hemisphereLight args={['#ffffff', '#d9cfc7', 1.6]} />
+          <hemisphereLight args={['#ffffff', '#d4d8de', 1.6]} />
           <directionalLight position={[0, 0.4, 1]} intensity={0.9} />
           <Suspense fallback={null}>
             {placeholder ? (
