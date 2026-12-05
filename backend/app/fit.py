@@ -49,6 +49,10 @@ FIT_PRESETS = {
 FAR_SIDE_X = 0.02  # m; ±45°'de uzak yanaktaki (|x| > bu) noktalar atılır
 STEPS_RIGID, STEPS_SHAPE100, STEPS_SHAPE300 = 60, 150, 50
 FOCAL_PRIOR = 1e-3  # (log f − log f0)²
+VIDEO_PREFIX = "video_"  # video_frames.extract_views görünümleri: tek ortak odak, düşük ağırlık
+# Fotoğraf görünümü = 1; 0 → video fit'e girmez (varsayılan). p05'te (tek videolu kişi) her ağırlıkta (0.1–1)
+# left90 fotoğrafının px hatası arttı (+0.05…+0.42; diğer 3 foto iyileşti) → kural gereği kapalı.
+VIDEO_VIEW_WEIGHT = float(os.environ.get("NOSE3D_VIDEO_FIT_WEIGHT", "0"))
 W_NOSE = W_EYE_MOUTH = SHAPE_PRIOR = 0.0
 SHAPE_COMPONENTS = 100
 FIT_PRESET = ""
@@ -170,9 +174,12 @@ class _Problem(torch.nn.Module):
         self.views = views
         n = len(views)
         self.shape = torch.nn.Parameter(torch.zeros(1, 300, device=dev))
-        # Odak uzaklığı çözünürlük grubu başına ortak (aynı telefon/çekim ayarı varsayımı)
-        sizes = sorted({tuple(dets[v].image_size) for v in views})
-        self.group = torch.as_tensor([sizes.index(tuple(dets[v].image_size)) for v in views], device=dev)
+        # Odak uzaklığı (çözünürlük, kaynak) grubu başına ortak: fotoğraflar aynı telefon/çekim ayarı;
+        # video kareleri ayrı, kendi aralarında tek ortak odak
+        key = lambda v: (tuple(dets[v].image_size), v.startswith(VIDEO_PREFIX))  # noqa: E731
+        groups = sorted({key(v) for v in views})
+        sizes = [g[0] for g in groups]
+        self.group = torch.as_tensor([groups.index(key(v)) for v in views], device=dev)
         f0 = np.array([1.2 * max(hw) for hw in sizes])
         self.log_f = torch.nn.Parameter(torch.as_tensor(np.log(f0), dtype=torch.float32, device=dev))
         self.log_f0 = torch.as_tensor(np.log(f0), dtype=torch.float32, device=dev)
@@ -193,10 +200,11 @@ class _Problem(torch.nn.Module):
             size.append(np.linalg.norm(p.max(0) - p.min(0)))
             H, W = d.image_size
             centers.append((W / 2, H / 2))
-            self._init_view(len(tgt) - 1, d, yaw, float(f0[sizes.index(tuple(d.image_size))]))
+            self._init_view(len(tgt) - 1, d, yaw, float(f0[groups.index(key(v))]))
         self.tgt = torch.as_tensor(np.stack(tgt), dtype=torch.float32, device=dev)
         wts = np.stack(wts)
-        self.w = torch.as_tensor(wts / wts.sum(1, keepdims=True), dtype=torch.float32, device=dev)
+        view_w = np.array([VIDEO_VIEW_WEIGHT if v.startswith(VIDEO_PREFIX) else 1.0 for v in views])
+        self.w = torch.as_tensor(wts / wts.sum(1, keepdims=True) * view_w[:, None], dtype=torch.float32, device=dev)
         self.size2 = torch.as_tensor(np.square(size), dtype=torch.float32, device=dev)
         self.c = torch.as_tensor(np.array(centers), dtype=torch.float32, device=dev)
         self.flip = torch.as_tensor(FLIP, dtype=torch.float32, device=dev)
@@ -285,14 +293,15 @@ def fit_detections(flame, dets: dict, debug_dir: Path | None = None, images: dic
     """Önceden bulunmuş landmark'lardan (`landmarks.Detection`) çok açılı fit.
 
     views: kullanılacak görünümler (varsayılan: yüz bulunan TÜM görünümler, ör. right90/left90 dahil;
-        yaw başlangıcı MediaPipe'ın kendi tahmini, uzak yan noktaları atılır).
+        yaw başlangıcı MediaPipe'ın kendi tahmini, uzak yan noktaları atılır). "video_<i>" görünümleri
+        (video_frames) kendi ortak odaklarıyla ve VIDEO_VIEW_WEIGHT ağırlığıyla girer.
     rigid_only: yalnızca 1. aşama (poz + f) — debug overlay için.
     shape: verilirse şekil bu β'da DONDURULUR ve yalnızca poz + f fit edilir (ayrılmış görünüm testi).
     lmk_mask: (105,) bool; yalnızca bu landmark'lar kayba girer (ör. burun hariç poz fit'i).
     """
     known = [v for v in VIEW_YAW_DEG if v in dets]
     views = views or known + sorted(v for v in dets if v not in VIEW_YAW_DEG)
-    views = [v for v in views if dets.get(v) is not None]
+    views = [v for v in views if dets.get(v) is not None and (VIDEO_VIEW_WEIGHT > 0 or not v.startswith(VIDEO_PREFIX))]
     prob = _Problem(flame, dets, views, lmk_mask)
     if shape is not None:
         with torch.no_grad():
