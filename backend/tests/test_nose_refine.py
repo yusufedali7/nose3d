@@ -42,16 +42,16 @@ def test_flag_off_returns_fit_unchanged(flame_fit, monkeypatch, images, reason):
 
 @needs_flame
 def test_default_alar_prior_widens_wings_by_value(flame_fit):
-    """Varsayılan açık: alare_l–alare_r +2.0 mm (± 0.1), yalnızca kanat bölgesi oynar, ≤ 1 mm/yan, simetrik."""
+    """Varsayılan açık: alare_l–alare_r +1.0 mm (± 0.1), yalnızca kanat bölgesi oynar, ≤ 0.5 mm/yan, simetrik."""
     import app.nose_refine as nr
 
-    assert nr.ALAR_FLARE_MM == 2.0
+    assert nr.ALAR_FLARE_MM == 1.0
     fl, fit = flame_fit
     rep: dict = {}
     out = nr.refine_nose(fl, fit, {"front": None}, fl.masks["nose"], report=rep)  # dets yok → fit ≈ metrik
-    assert alar_width(out) - alar_width(fit.vertices) == pytest.approx(0.002, abs=1e-4)
+    assert alar_width(out) - alar_width(fit.vertices) == pytest.approx(0.001, abs=1e-4)
     d = np.linalg.norm(out - fit.vertices, axis=1)
-    assert d.max() <= 0.001 + 1e-9
+    assert d.max() <= 0.0005 + 1e-9
     from app.nose_regions import load_anchors
 
     A = load_anchors()["anchors"]
@@ -59,7 +59,7 @@ def test_default_alar_prior_widens_wings_by_value(flame_fit):
     moved = fit.vertices[d > 0]
     assert np.linalg.norm(moved[:, None] - wings[None], axis=2).min(1).max() < 0.010  # yalnızca kanatların 10 mm'si
     assert np.abs(out[:, 0] - fit.vertices[:, 0]).sum() == pytest.approx(d.sum(), rel=1e-9)  # yalnızca x yönünde
-    assert rep["alar_flare_mm"] == 2.0 and rep["reason"] == "no_profile_view"
+    assert rep["alar_flare_mm"] == 1.0 and rep["reason"] == "no_profile_view"
 
 
 @needs_flame

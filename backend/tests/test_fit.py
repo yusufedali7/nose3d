@@ -76,3 +76,22 @@ def test_fit_multiview_contract(synth):
     assert res.vertices.shape == (5023, 3) and max(res.px_error.values()) < 10
     assert res.eye_centers.shape == (2, 3)
     assert 0.05 < np.linalg.norm(res.eye_centers[0] - res.eye_centers[1]) < 0.08
+
+
+def test_fit_presets(synth):
+    """NOSE3D_FIT_PRESET: ava256 (varsayılan) 100 bileşende kalır; legacy eski değerlere döner ve 300 bileşene çıkar."""
+    import app.fit as fm
+
+    fl, dets = synth
+    assert fm.FIT_PRESET == "ava256"
+    assert (fm.SHAPE_PRIOR, fm.SHAPE_COMPONENTS, fm.W_NOSE, fm.W_EYE_MOUTH) == (1e-5, 100, 8.0, 1.0)
+    r = fm.fit_detections(fl, dets)
+    assert r.steps_ms["shape300"] == 0 and np.all(r.shape[100:] == 0)
+    try:
+        fm.set_preset("legacy")
+        assert (fm.SHAPE_PRIOR, fm.SHAPE_COMPONENTS, fm.W_NOSE, fm.W_EYE_MOUTH) == (1e-4, 300, 3.0, 2.0)
+        assert fm.fit_detections(fl, dets).steps_ms["shape300"] > 0
+    finally:
+        fm.set_preset("ava256")
+    with pytest.raises(ValueError):
+        fm.set_preset("yok")

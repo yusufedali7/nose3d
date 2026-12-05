@@ -20,12 +20,13 @@ edilemeyen burun tümsekleri) denenip bırakılanlar — hepsi ortalama burun ha
 Bulgu: landmark fit'inin burun hatası çoğunlukla YERLEŞİM (gözlere göre ~3.5 mm yukarı, ~5 mm önde);
 burnun kendi şekil hatası küçük (0.9–2.6 mm). Ayrıntılar: A'nın raporu / a-fitting commit mesajı.
 
-ETKİN (5 Ara 2026): sabit kanat genişliği önceli — refine_nose, alar_flare aracını +2 mm uygular
-(NOSE3D_ALAR_FLARE_MM, varsayılan 2.0; 0 → kapalı). Ava256 gerçek değerli benchmark'ı (tools/benchmark_nose.py,
-6 denek): fit'imizin kanatları 5/6 kişide dar (ortalama −2.7 mm); diğer 5 deneğin ortalamasıyla (LOO, hepsi
-aralık sınırı +2'ye kırpılır) kanat genişliği hatası |3.5| → |2.6| mm (4/6 iyileşir, ZUE409 +2.5 → +4.4),
-burun hatası 4.29 → 4.29 mm, hiçbir denek > 0.5 mm kötüleşmez → kapıyı geçer. Denenip bırakılanlar:
-alar_base_width (alare noktalarını hiç oynatmıyor, kanat hatası değişmez) ve fotoğraftan kişiye özgü oran
+ETKİN (5 Ara 2026): sabit kanat genişliği önceli — refine_nose, alar_flare aracını +1 mm uygular
+(NOSE3D_ALAR_FLARE_MM, varsayılan 1.0; 0 → kapalı). Ava256 gerçek değerli benchmark'ı (tools/benchmark_nose.py,
+16 denek): kanat genişliği hatası denek başına GT'nin FLAME ortalamasından uzaklığıyla güçlü ters ilişkili
+(r ≈ −0.9; şekil önceli ortalamaya çekiyor). Bu yüzden asıl düzeltme fit'te (fit.py NOSE3D_FIT_PRESET=ava256:
+zayıf önceli + yüksek burun ağırlığı); sabit kaydırma kitleye bağlı olduğundan CV'de hâlâ yardım eden en küçük
+değer kaldı: kanat |hata| 5.4 → 4.5 mm, kötüleşen 1/16 (eski +2: daha çok kayma, kitle farkına daha duyarlı).
+Denenip bırakılanlar: alar_base_width (alare noktalarını oynatmıyor) ve fotoğraftan kişiye özgü oran
 (ön fotoğraf kanat kenarı / iç göz köşesi; ham hedefler +2…+13 mm, ZUE409'da ters yön — güvenilmez).
 
 Bu modülde kalan: ortak δ motoru (burun + 10 mm halka, Laplasyen, zayıf ayna simetrisi, her adımdan
@@ -47,7 +48,7 @@ PROFILE_VIEWS = ("right90", "left90")
 RING_M = 0.010  # burun maskesi etrafındaki geçiş halkası
 CAP_M = 0.006  # ‖δ‖ sert üst sınırı
 W_LAP, W_SYM = 2e4, 1e3
-ALAR_FLARE_MM = float(os.environ.get("NOSE3D_ALAR_FLARE_MM", "2.0"))  # sabit kanat genişliği önceli; 0 → kapalı
+ALAR_FLARE_MM = float(os.environ.get("NOSE3D_ALAR_FLARE_MM", "1.0"))  # sabit kanat genişliği önceli; 0 → kapalı
 
 
 # ----------------------------------------------------------------------------- ortak δ motoru
