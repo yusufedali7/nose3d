@@ -7,16 +7,16 @@
 Her karede baş dik, gözler açık ve yüz kadrajın ortasında olsun. Telefonu değil, başınızı çevirin.
 
 1. **Ön:** Kameraya doğrudan bakın.
-2. **Sağ 45° (`right45`):** Gönüllü kendi sağına yaklaşık 45° dönsün.
-3. **Sol 45° (`left45`):** Gönüllü kendi soluna yaklaşık 45° dönsün.
-4. **Sağ 90° (`right90`, isteğe bağlı):** Gönüllü kendi sağına dönüp profilden görünsün.
-5. **Sol 90° (`left90`, isteğe bağlı):** Gönüllü kendi soluna dönüp profilden görünsün.
+2. **Sağ 45° (`right45`):** Gönüllünün sağ yanağı kameraya görünsün. Bunun için başını kendi soluna yaklaşık 45° çevirsin.
+3. **Sol 45° (`left45`):** Gönüllünün sol yanağı kameraya görünsün. Bunun için başını kendi sağına yaklaşık 45° çevirsin.
+4. **Sağ 90° (`right90`, isteğe bağlı):** Gönüllünün sağ profili kameraya görünsün. Başını kendi soluna çevirsin.
+5. **Sol 90° (`left90`, isteğe bağlı):** Gönüllünün sol profili kameraya görünsün. Başını kendi sağına çevirsin.
 
-Sağ ve sol, kameraya göre değil gönüllünün kendi yönüne göredir.
+Sağ ve sol adları kameraya bakan gönüllünün görünen yanağını belirtir; başı çevirme yönü bunun tersidir.
 
 ## Video
 
-İsteğe bağlı 5–10 saniyelik videoda telefon sabit kalsın. Gönüllü başını önden başlayarak yavaşça kendi sağına, sonra kendi soluna çevirsin. Işık ve mesafe çekim boyunca değişmesin.
+İsteğe bağlı 5–10 saniyelik videoda telefon sabit kalsın. Gönüllü önden başlayıp başını yavaşça kendi sağına çevirsin (sol yanağı kameraya görünür), sonra kendi soluna çevirsin (sağ yanağı kameraya görünür). Işık ve mesafe çekim boyunca değişmesin.
 
 ## Dosya adları
 

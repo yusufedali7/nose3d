@@ -1,0 +1,158 @@
+.tool-panel {
+  display: flex;
+  min-width: 290px;
+  min-height: 0;
+  max-height: 100%;
+  flex-direction: column;
+  gap: 20px;
+  padding: 22px 20px;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  overflow-y: auto;
+}
+
+.panel-title-row,
+.tool-control-heading,
+.tool-control-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.panel-title-row h2 {
+  margin: 4px 0 0;
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+
+.eyebrow {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.13em;
+}
+
+.tool-count {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.tool-group {
+  display: grid;
+  gap: 14px;
+}
+
+.tool-group h3 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.tool-control {
+  display: grid;
+  gap: 7px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tool-control-heading label {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.tool-value {
+  color: var(--accent-strong);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tool-control input[type='range'] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent-strong);
+}
+
+.tool-control-footer {
+  align-items: flex-start;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.tool-control-footer > span {
+  max-width: 58%;
+}
+
+.tool-control.is-disabled {
+  opacity: 0.68;
+}
+
+.tool-view-button {
+  padding: 0;
+  border: 0;
+  color: var(--accent-strong);
+  background: transparent;
+  font: inherit;
+  font-size: 10px;
+  text-align: right;
+  cursor: pointer;
+}
+
+.tool-view-button:hover {
+  text-decoration: underline;
+}
+
+.panel-empty,
+.panel-muted,
+.panel-notice {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.panel-notice {
+  padding: 10px 12px;
+  border-radius: 9px;
+  color: #825a32;
+  background: #f7ecdd;
+}
+
+.extra-tools {
+  border-top: 1px solid var(--border);
+}
+
+.extra-tools summary {
+  padding: 14px 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style-position: inside;
+}
+
+.extra-tools summary span {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.extra-tools .tool-group {
+  padding-bottom: 8px;
+}
+
+@media (max-width: 980px) {
+  .tool-panel {
+    min-width: 0;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+}

@@ -1,56 +1,273 @@
-// Sahibi: C — sahne, OrbitControls, örnek GLB yükleme
-import { Suspense, useEffect, useState } from 'react'
-import { Canvas } from '@react-three/fiber'
-import { Center, OrbitControls, useGLTF } from '@react-three/drei'
+import { Component, Suspense, forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { Canvas, useThree } from '@react-three/fiber'
+import { Center, Line, OrbitControls, useGLTF } from '@react-three/drei'
+import { Mesh } from 'three'
+import type { Object3D, Vector3 } from 'three'
+import { createSceneEdit } from '../tools/deform'
+import type { NoseRegions, NoseView } from '../tools/types'
 
-const SAMPLE_GLB_URL = '/sample/head.glb'
-
-/** Dosya gerçekten GLB mi? (Vite, olmayan yollar için index.html döndürebilir.) */
-async function sampleGlbExists(url: string): Promise<boolean> {
-  try {
-    const res = await fetch(url)
-    if (!res.ok) return false
-    const head = new Uint8Array(await res.arrayBuffer(), 0, 4)
-    return String.fromCharCode(...head) === 'glTF'
-  } catch {
-    return false
-  }
+export interface ViewerHandle {
+  getScene: () => Object3D | null
+  capturePng: () => string | null
 }
 
-function HeadModel({ url }: { url: string }) {
-  const { scene } = useGLTF(url)
+interface ViewerProps {
+  modelUrl?: string | null
+  placeholder?: boolean
+  regions?: NoseRegions | null
+  values?: Record<string, number>
+  view?: NoseView
+  controlsEnabled?: boolean
+  showMeasurements?: boolean
+  showDifference?: boolean
+  onCapability?: (canEdit: boolean, issue: string) => void
+}
+
+interface ViewerStatus {
+  loaded: boolean
+  issue: string
+  lengthMm: number | null
+  widthMm: number | null
+  maxDisplacementMm: number
+}
+
+const EMPTY_VALUES: Record<string, number> = {}
+
+const VIEW_CAMERAS: Record<NoseView, [number, number, number]> = {
+  front: [0, 0, 0.5],
+  right45: [0.35, 0, 0.35],
+  right90: [0.5, 0, 0],
+  left45: [-0.35, 0, 0.35],
+  left90: [-0.5, 0, 0],
+  bottom: [0, -0.5, 0],
+}
+
+function CameraPreset({ view, enabled }: { view: NoseView; enabled: boolean }) {
+  const camera = useThree((state) => state.camera)
+  const [x, y, z] = VIEW_CAMERAS[view]
+
+  useEffect(() => {
+    camera.position.set(x, y, z)
+    camera.lookAt(0, 0, 0)
+    camera.updateProjectionMatrix()
+  }, [camera, x, y, z])
+
+  return <OrbitControls makeDefault target={[0, 0, 0]} enableDamping enabled={enabled} />
+}
+
+function ViewerContents({
+  modelUrl,
+  regions,
+  values,
+  view,
+  controlsEnabled,
+  showMeasurements,
+  showDifference,
+  sceneRef,
+  onCapability,
+  onStatus,
+}: {
+  modelUrl: string
+  regions: NoseRegions | null
+  values: Record<string, number>
+  view: NoseView
+  controlsEnabled: boolean
+  showMeasurements: boolean
+  showDifference: boolean
+  sceneRef: { current: Object3D | null }
+  onCapability?: (canEdit: boolean, issue: string) => void
+  onStatus: (status: ViewerStatus) => void
+}) {
+  const { scene: source } = useGLTF(modelUrl)
+  const edit = useMemo(
+    () => createSceneEdit(source, regions, values, showDifference),
+    [source, regions, values, showDifference],
+  )
+  const callbackRef = useRef(onCapability)
+  useEffect(() => {
+    callbackRef.current = onCapability
+  }, [onCapability])
+
+  useEffect(() => {
+    sceneRef.current = edit.scene
+    callbackRef.current?.(edit.supported, edit.issue)
+    onStatus({
+      loaded: true,
+      issue: edit.issue,
+      lengthMm: measureMillimeters(edit.landmarks, 'nasion', 'pronasale'),
+      widthMm: measureMillimeters(edit.landmarks, 'alare_l', 'alare_r'),
+      maxDisplacementMm: edit.maxDisplacementMm,
+    })
+    return () => {
+      if (sceneRef.current === edit.scene) sceneRef.current = null
+      window.setTimeout(() => {
+        if (sceneRef.current === edit.scene) return
+        edit.scene.traverse((object) => {
+          if (!(object instanceof Mesh)) return
+          object.geometry.dispose()
+          const materials = Array.isArray(object.material) ? object.material : [object.material]
+          materials.forEach((material) => material.dispose())
+        })
+      }, 0)
+    }
+  }, [edit, sceneRef, onStatus])
+
+  const lengthLine = getLine(edit.landmarks, 'nasion', 'pronasale')
+  const widthLine = getLine(edit.landmarks, 'alare_l', 'alare_r')
+  return (
+    <>
+      <CameraPreset view={view} enabled={controlsEnabled} />
+      <Center>
+        <group>
+          <primitive object={edit.scene} dispose={null} />
+          {showMeasurements && lengthLine && <Line points={lengthLine} color="#c27f5d" lineWidth={2} />}
+          {showMeasurements && widthLine && <Line points={widthLine} color="#5e8e87" lineWidth={2} />}
+        </group>
+      </Center>
+    </>
+  )
+}
+
+function getLine(
+  landmarks: Record<string, Vector3>,
+  start: string,
+  end: string,
+): [Vector3, Vector3] | null {
+  const from = landmarks[start]
+  const to = landmarks[end]
+  return from && to ? [from, to] : null
+}
+
+function measureMillimeters(
+  landmarks: Record<string, Vector3>,
+  start: string,
+  end: string,
+): number | null {
+  const line = getLine(landmarks, start, end)
+  return line ? line[0].distanceTo(line[1]) * 1000 : null
+}
+
+function PlaceholderModel() {
   return (
     <Center>
-      <primitive object={scene} />
+      <mesh>
+        <boxGeometry args={[0.1, 0.1, 0.1]} />
+        <meshStandardMaterial color="#c9a88f" />
+      </mesh>
     </Center>
   )
 }
 
-/** GLB yokken yer tutucu: 10 cm'lik küp (birim metre). */
-function PlaceholderCube() {
-  return (
-    <mesh>
-      <boxGeometry args={[0.1, 0.1, 0.1]} />
-      <meshStandardMaterial color="#c9a88f" />
-    </mesh>
-  )
+interface BoundaryProps {
+  children: ReactNode
 }
 
-export default function Viewer() {
-  const [hasSample, setHasSample] = useState<boolean | null>(null)
+interface BoundaryState {
+  failed: boolean
+}
 
-  useEffect(() => {
-    sampleGlbExists(SAMPLE_GLB_URL).then(setHasSample)
-  }, [])
+class ViewerErrorBoundary extends Component<BoundaryProps, BoundaryState> {
+  state: BoundaryState = { failed: false }
+
+  static getDerivedStateFromError(): BoundaryState {
+    return { failed: true }
+  }
+
+  render() {
+    if (this.state.failed) {
+      return <div className="viewer-error" role="alert">3D model yüklenemedi. GLB dosyasını ve sunucu bağlantısını kontrol edin.</div>
+    }
+    return this.props.children
+  }
+}
+
+const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
+  {
+    modelUrl = null,
+    placeholder = false,
+    regions = null,
+    values = EMPTY_VALUES,
+    view = 'front',
+    controlsEnabled = true,
+    showMeasurements = false,
+    showDifference = false,
+    onCapability,
+  },
+  ref,
+) {
+  const sceneRef = useRef<Object3D | null>(null)
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const [status, setStatus] = useState<ViewerStatus>({
+    loaded: false,
+    issue: '',
+    lengthMm: null,
+    widthMm: null,
+    maxDisplacementMm: 0,
+  })
+
+  useImperativeHandle(ref, () => ({
+    getScene: () => sceneRef.current,
+    capturePng: () => canvasRef.current?.toDataURL('image/png') ?? null,
+  }))
 
   return (
-    <Canvas camera={{ position: [0, 0, 0.5], fov: 35, near: 0.01, far: 10 }}>
-      <ambientLight intensity={0.6} />
-      <directionalLight position={[0.5, 1, 1]} intensity={1.2} />
-      <Suspense fallback={null}>
-        {hasSample ? <HeadModel url={SAMPLE_GLB_URL} /> : hasSample === false && <PlaceholderCube />}
-      </Suspense>
-      <OrbitControls makeDefault enableDamping />
-    </Canvas>
+    <ViewerErrorBoundary key={modelUrl ?? 'placeholder'}>
+      <div className="viewer-root">
+        <Canvas
+          camera={{ position: VIEW_CAMERAS[view], fov: 35, near: 0.01, far: 10 }}
+          gl={{ antialias: true, preserveDrawingBuffer: true }}
+          onCreated={({ gl }) => {
+            canvasRef.current = gl.domElement
+          }}
+        >
+          <color attach="background" args={['#f5f1ed']} />
+          <ambientLight intensity={0.75} />
+          <directionalLight position={[0.5, 1, 1]} intensity={1.2} />
+          <Suspense fallback={null}>
+            {placeholder ? (
+              <>
+                <PlaceholderModel />
+                <CameraPreset view={view} enabled={controlsEnabled} />
+              </>
+            ) : modelUrl ? (
+              <ViewerContents
+                modelUrl={modelUrl}
+                regions={regions}
+                values={values}
+                view={view}
+                controlsEnabled={controlsEnabled}
+                showMeasurements={showMeasurements}
+                showDifference={showDifference}
+                sceneRef={sceneRef}
+                onCapability={onCapability}
+                onStatus={setStatus}
+              />
+            ) : null}
+          </Suspense>
+        </Canvas>
+        {placeholder && <span className="viewer-placeholder-label">Örnek önizleme · gerçek model değildir</span>}
+        {!placeholder && modelUrl && !status.loaded && (
+          <div className="viewer-loading" role="status">3D model yükleniyor…</div>
+        )}
+        {!placeholder && status.issue && <div className="viewer-capability" role="status">{status.issue}</div>}
+        {showMeasurements && (status.lengthMm !== null || status.widthMm !== null) && (
+          <div className="viewer-measurements">
+            {status.lengthMm !== null && <span>Burun uzunluğu · {status.lengthMm.toFixed(1)} mm</span>}
+            {status.widthMm !== null && <span>Kanat genişliği · {status.widthMm.toFixed(1)} mm</span>}
+          </div>
+        )}
+        {showDifference && status.maxDisplacementMm > 0 && (
+          <div className="difference-legend">
+            <span>Fark haritası</span>
+            <span>Az</span>
+            <i aria-hidden="true" />
+            <span>Çok · {status.maxDisplacementMm.toFixed(1)} mm</span>
+          </div>
+        )}
+      </div>
+    </ViewerErrorBoundary>
   )
-}
+})
+
+export default Viewer
