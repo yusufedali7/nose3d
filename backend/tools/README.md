@@ -13,4 +13,7 @@ Sahibi: **A**. Geliştirme/hata ayıklama betikleri (sunucu bunları import etme
 ```bash
 python backend/tools/flame_inspect.py
 python backend/tools/build_glb.py
+python backend/tools/render_synthetic.py --out data/synth/s01 --seed 1
+python backend/tools/run_fit.py data/synth/s01        # veya data/dev/p01
+python backend/tools/debug_overlay.py data/dev/p01    # yalnızca rijit; --full ile şekil de
 ```
