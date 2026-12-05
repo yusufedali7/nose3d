@@ -1,11 +1,38 @@
+/* ---------- Yan yana: iki şekil, aynı kamera ve ölçek, aralarında ince dikey çizgi ---------- */
 .compare-side-by-side {
   display: grid;
   width: 100%;
   height: 100%;
   min-height: 360px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
-  background: var(--border);
+  gap: 12px;
+  padding: 40px var(--edge, 20px) 90px;
+}
+
+.compare-figure {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+
+.compare-figure .figure-label {
+  top: -34px;
+  left: 4px;
+}
+
+/* İki şekil arasında ince dikey ayraç */
+.compare-figure + .compare-figure::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -6px;
+  width: 1px;
+  background: linear-gradient(180deg, transparent, var(--rule-strong) 20%, var(--rule-strong) 80%, transparent);
+  content: '';
 }
 
 .compare-viewport {
@@ -13,7 +40,6 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--canvas);
 }
 
 .compare-viewport > .viewer-root {
@@ -21,34 +47,77 @@
   inset: 0;
 }
 
-.compare-label {
-  position: absolute;
-  z-index: 3;
-  top: 14px;
-  left: 14px;
-  padding: 7px 10px;
-  border: 1px solid rgb(255 255 255 / 70%);
-  border-radius: 999px;
-  color: var(--text);
-  background: rgb(255 255 255 / 86%);
-  font-size: 10px;
-  font-weight: 750;
-  letter-spacing: 0.08em;
-  pointer-events: none;
+/* Ölçü tablosu: her iki şeklin altında aynı satırlar */
+.measure-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background: var(--glass);
+  box-shadow: var(--shadow-sm);
+  font-size: 12px;
+  backdrop-filter: var(--blur);
 }
 
+.measure-table th,
+.measure-table td {
+  padding: 5px 14px;
+  border-bottom: 1px dashed var(--rule-soft);
+  white-space: nowrap;
+}
+
+.measure-table tr:last-child th,
+.measure-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.measure-table th {
+  width: 100%;
+  color: var(--pencil);
+  font-weight: 500;
+  text-align: left;
+}
+
+.measure-table td {
+  color: var(--ink);
+  font-size: 13px;
+  text-align: right;
+}
+
+.measure-table .measure-diff {
+  min-width: 84px;
+  padding-left: 4px;
+  color: var(--accent);
+  font-size: 11px;
+  text-align: left;
+}
+
+/* ---------- Perde: tek model, kırmızı ince dikey çizgi, kare tutamaç ---------- */
 .compare-wipe {
   position: relative;
   width: 100%;
   height: 100%;
   min-height: 360px;
   overflow: hidden;
-  background: var(--canvas);
 }
 
 .compare-layer {
   position: absolute;
   inset: 0;
+  /* Tuval saydam: üst katman zeminsiz olursa alttaki model arkadan görünür; zemin sayfayla aynı. */
+  background: var(--stage-bg);
+  background-attachment: fixed;
+}
+
+/* Her katman kendi istif bağlamı: alttaki modelin ölçü çizimi üst katmana taşmasın. */
+.compare-layer-before {
+  z-index: 0;
+}
+
+.compare-layer-after {
+  z-index: 1;
 }
 
 .compare-layer > .viewer-root {
@@ -56,55 +125,73 @@
   inset: 0;
 }
 
-.compare-wipe .compare-label-before {
-  left: 14px;
+.compare-wipe .viewer-placeholder-label {
+  display: none;
 }
 
-.compare-wipe .compare-label-after {
-  right: 14px;
-  left: auto;
-}
-
-.wipe-control {
+.wipe-line {
   position: absolute;
-  z-index: 4;
-  right: 20px;
-  bottom: 20px;
-  left: 20px;
+  z-index: 3;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 2px solid #ffffff;
+  box-shadow: 0 0 0 0.5px rgb(28 42 29 / 25%);
+}
+
+.wipe-handle {
+  position: absolute;
+  top: 50%;
+  left: 0;
   display: grid;
-  grid-template-columns: auto minmax(100px, 1fr);
-  align-items: center;
-  gap: 14px;
-  padding: 11px 14px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: rgb(255 255 255 / 93%);
-  box-shadow: 0 8px 26px rgb(46 38 31 / 9%);
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  color: var(--sky);
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgb(28 42 29 / 12%);
+  cursor: ew-resize;
+  touch-action: none;
+  transform: translate(-50%, -50%);
 }
 
-.wipe-control label {
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 650;
+.wipe-handle:hover,
+.wipe-handle:active {
+  color: var(--on-accent);
+  background: var(--accent);
 }
 
-.wipe-control input {
-  width: 100%;
-  accent-color: var(--accent-strong);
+.wipe-handle svg {
+  width: 18px;
+  height: 18px;
+}
+
+.compare-wipe-label.is-after {
+  right: var(--edge, 20px);
+  left: auto;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 24px;
 }
 
 @media (max-width: 680px) {
   .compare-side-by-side {
-    min-height: 560px;
+    min-height: 640px;
     grid-template-columns: 1fr;
-    grid-template-rows: repeat(2, minmax(260px, 1fr));
+    grid-template-rows: repeat(2, minmax(300px, 1fr));
+    gap: 44px;
+    padding: 40px var(--edge, 12px) 0;
   }
 
-  .wipe-control {
-    right: 10px;
-    bottom: 10px;
-    left: 10px;
-    grid-template-columns: 1fr;
-    gap: 5px;
+  .compare-figure + .compare-figure::before {
+    display: none;
+  }
+
+  .wipe-handle {
+    width: 40px;
+    height: 40px;
   }
 }

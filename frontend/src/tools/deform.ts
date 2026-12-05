@@ -69,9 +69,10 @@ function setDifferenceColors(meshes: MeshGeometry[], positions: Float32Array, ba
       const dz = positions[offset + 2] - base[offset + 2]
       const intensity = Math.min(1, Math.sqrt(dx * dx + dy * dy + dz * dz) / range)
       const colorOffset = local * 3
-      colors[colorOffset] = 0.12 + intensity * 0.78
-      colors[colorOffset + 1] = 0.68 - intensity * 0.48
-      colors[colorOffset + 2] = 0.86 - intensity * 0.72
+      // Kâğıt (#efebe2, değişim yok) → teknik kalem kırmızısı (#c2361f, en çok değişim)
+      colors[colorOffset] = 0.937 - intensity * 0.176
+      colors[colorOffset + 1] = 0.922 - intensity * 0.71
+      colors[colorOffset + 2] = 0.886 - intensity * 0.764
     }
 
     entry.mesh.geometry.setAttribute('color', new BufferAttribute(colors, 3))

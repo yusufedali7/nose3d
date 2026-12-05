@@ -190,8 +190,8 @@ function PoseIcon({ view }: { view: ViewName }) {
     <svg className="pose-icon" viewBox="0 0 50 60" role="img" aria-label={description}>
       <title>{description}</title>
       {!isFront && <path d={arrowPath} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" />}
-      <path d="M11 57 C13 47 37 47 39 57" fill="#e9e4dc" stroke="currentColor" strokeWidth="1.5" />
-      <path d={facePath} fill="#f3d9c7" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M11 57 C13 47 37 47 39 57" fill="none" stroke="currentColor" strokeWidth="1.1" />
+      <path d={facePath} fill="none" stroke="currentColor" strokeWidth="1.1" />
       {!isProfile && (
         <>
           <path d={facesViewerLeft ? 'M21 29 h2 M29 29 h2' : 'M19 29 h2 M27 29 h2'} stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" />
@@ -263,7 +263,7 @@ function FieldCard({ field, file, disabled, issues, checkStatus, onSelect }: Fie
   }
 
   return (
-    <section className={`upload-card${isDragging ? ' is-dragging' : ''}`}>
+    <section className={`upload-card${field.required ? '' : ' is-optional'}${isDragging ? ' is-dragging' : ''}`}>
       <header className="upload-card-header">
         {field.view && <PoseIcon view={field.view} />}
         <div>
@@ -588,8 +588,9 @@ export default function UploadScreen({ onModelReady }: UploadScreenProps) {
   return (
     <div className="upload-screen">
       <div className="upload-intro">
-        <h2>Fotoğraflarınızı yükleyin</h2>
-        <p>Ön ve iki çapraz görünüm zorunludur. Diğer görünümler isteğe bağlıdır.</p>
+        <span className="upload-eyebrow">3D burun simülasyonu</span>
+        <h1>Üç fotoğraf,<br />kişiye özel burun.</h1>
+        <p>Ön ve iki çapraz fotoğraftan dokulu 3D yüz modeli oluşturun; burun değişikliklerini milimetre ve derece olarak görün.</p>
       </div>
       {MOCK_MODE && (
         <div className="mock-check-controls">
@@ -657,6 +658,11 @@ export default function UploadScreen({ onModelReady }: UploadScreenProps) {
         <button className="button button-primary submit-button" type="submit" disabled={!requiredFilesSelected || isWorking}>
           {isWorking ? 'Lütfen bekleyin…' : 'Modeli oluştur'}
         </button>
+        <ul className="upload-facts" aria-label="Özellikler">
+          <li><strong>3 fotoğraf</strong><span>ön ve iki çapraz</span></li>
+          <li><strong>mm ve derece</strong><span>modelden ölçülen değerler</span></li>
+          <li><strong>Öncesi · Sonrası</strong><span>yan yana ve perde</span></li>
+        </ul>
       </form>
     </div>
   )

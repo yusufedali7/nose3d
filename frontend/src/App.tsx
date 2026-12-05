@@ -13,6 +13,15 @@ import './workspace.css'
 
 type WorkspaceMode = 'edit' | 'side' | 'wipe'
 
+const FIGURE_TITLES: Record<NoseView, string> = {
+  front: 'Ön (0°)',
+  right45: 'Sağ çapraz (+45°)',
+  right90: 'Sağ profil (+90°)',
+  left45: 'Sol çapraz (−45°)',
+  left90: 'Sol profil (−90°)',
+  bottom: 'Alt görünüm',
+}
+
 const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/+$/, '')
 const MOCK_MODE = import.meta.env.VITE_USE_MOCK === '1'
 const STEP_LABELS: Record<string, string> = {
@@ -57,8 +66,26 @@ function formatNumber(value: number): string {
   return new Intl.NumberFormat('tr-TR').format(value)
 }
 
+/** Araç panelindeki biçimle aynı: "−2,0 mm", "+4,0°", "40 %". */
 function formatToolValue(tool: NoseTool, value: number): string {
-  return `${new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 }).format(value)} ${displayToolUnit(tool.unit)}`
+  const body = Math.abs(value).toFixed(tool.unit === '%' ? 0 : 1).replace('.', ',')
+  const sign = value < 0 ? '−' : value > 0 ? '+' : ''
+  return tool.unit === 'deg' ? `${sign}${body}°` : `${sign}${body} ${displayToolUnit(tool.unit)}`
+}
+
+/** İnce çizgi ikonlar (tek renk, currentColor). */
+function Icon({ name }: { name: 'undo' | 'reset' | 'download' | 'plus' }) {
+  const paths = {
+    undo: 'M9 7 L5 11 L9 15 M5 11 H14 A5 5 0 0 1 14 21 H11',
+    reset: 'M4 12 A8 8 0 1 0 7 5.8 M4 4 V9 H9',
+    download: 'M12 4 V15 M7 10 L12 15 L17 10 M5 19 H19',
+    plus: 'M12 5 V19 M5 12 H19',
+  }
+  return (
+    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d={paths[name]} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
 }
 
 function App() {
@@ -241,18 +268,39 @@ function App() {
     <div className="app">
       <header className="app-header">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">n</span>
+          <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M12 4 C12 9 13 12 15 15 C17 18 21 21 21 23 C21 25 18 25 16 24.5 M16 24.5 C16 26 15 27 13 28" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M3 16 H29" stroke="var(--lime)" strokeWidth="1.4" />
+          </svg>
           <span className="brand-name">nose3d</span>
-          <span className="brand-divider" />
           <span className="brand-caption">3D burun simülasyonu</span>
         </div>
         {model && (
+          <nav className="workspace-tabs" aria-label="Çalışma görünümü">
+            <button type="button" className={workspaceMode === 'edit' ? 'is-active' : ''} onClick={() => setWorkspaceMode('edit')}>Düzenle</button>
+            <button type="button" className={workspaceMode === 'side' ? 'is-active' : ''} onClick={() => setWorkspaceMode('side')}>Yan yana</button>
+            <button type="button" className={workspaceMode === 'wipe' ? 'is-active' : ''} onClick={() => setWorkspaceMode('wipe')}>Perde</button>
+          </nav>
+        )}
+        {model && (
           <div className="header-actions">
-            <span className="model-id">Model · {model.model_id}</span>
-            <button type="button" className="header-action" onClick={exportJson}>JSON indir</button>
-            <button type="button" className="header-action" onClick={() => void exportGlb()}>GLB indir</button>
-            <button type="button" className="header-action header-action-accent" onClick={exportPdf}>Pafta PDF</button>
-            <button type="button" className="new-model-button" onClick={startNewModel}>Yeni model</button>
+            <div className="workspace-summary">
+              <span className="ready-dot" />
+              <span className="model-id">Model hazır · <span className="num">{formatNumber(model.elapsed_ms)} ms</span></span>
+              <details>
+                <summary>Adımlar</summary>
+                <ul>
+                  <li>Model: <span className="num">{model.model_id}</span></li>
+                  {Object.entries(model.steps_ms).map(([step, duration]) => (
+                    <li key={step}>{STEP_LABELS[step] ?? step}: <span className="num">{formatNumber(duration)} ms</span></li>
+                  ))}
+                </ul>
+              </details>
+            </div>
+            <button type="button" className="new-model-button" onClick={startNewModel}>
+              <Icon name="plus" />
+              Yeni model
+            </button>
           </div>
         )}
       </header>
@@ -261,127 +309,123 @@ function App() {
         {!model ? (
           <UploadScreen onModelReady={onModelReady} />
         ) : (
-          <section className="workspace">
-            <div className="workspace-topbar">
-              <nav className="workspace-tabs" aria-label="Çalışma görünümü">
-                <button type="button" className={workspaceMode === 'edit' ? 'is-active' : ''} onClick={() => setWorkspaceMode('edit')}>Düzenle</button>
-                <button type="button" className={workspaceMode === 'side' ? 'is-active' : ''} onClick={() => setWorkspaceMode('side')}>Yan yana</button>
-                <button type="button" className={workspaceMode === 'wipe' ? 'is-active' : ''} onClick={() => setWorkspaceMode('wipe')}>Perde</button>
-              </nav>
-              <div className="workspace-summary">
-                <span className="ready-dot" />
-                <strong>Model hazır</strong>
-                <span>Sunucu süresi · {formatNumber(model.elapsed_ms)} ms</span>
-                <details>
-                  <summary>İşlem adımları</summary>
-                  <ul>
-                    {Object.entries(model.steps_ms).map(([step, duration]) => (
-                      <li key={step}>{STEP_LABELS[step] ?? step}: {formatNumber(duration)} ms</li>
-                    ))}
-                  </ul>
-                </details>
-              </div>
+          <section className={`workspace mode-${workspaceMode}`}>
+            {/* Çerçevesiz sahne: model sıcak degrade zeminde, kontroller üstünde yüzer */}
+            <div className="workspace-stage">
+              {workspaceMode === 'edit' ? (
+                <Viewer
+                  ref={viewerRef}
+                  modelUrl={modelUrl}
+                  placeholder={MOCK_MODE}
+                  regions={regions}
+                  values={toolValues}
+                  view={view}
+                  showMeasurements={showMeasurements}
+                  showDifference={showDifference}
+                  onCapability={onCapability}
+                />
+              ) : (
+                <CompareView
+                  modelUrl={modelUrl}
+                  placeholder={MOCK_MODE}
+                  regions={regions}
+                  view={view}
+                  defaultValues={defaultValues}
+                  values={toolValues}
+                  mode={workspaceMode}
+                  showMeasurements={showMeasurements}
+                  showDifference={showDifference}
+                  viewerRef={viewerRef}
+                  onCapability={onCapability}
+                />
+              )}
+              {workspaceMode === 'edit' && (
+                <p className="figure-label">
+                  <b>Şekil {NOSE_VIEWS.findIndex((preset) => preset.id === view) + 1}</b> — {FIGURE_TITLES[view]}
+                </p>
+              )}
+              {changedTools.length > 0 && (
+                <div className="change-chips" aria-label="Yapılan değişiklikler">
+                  {changedTools.map((tool) => (
+                    <span key={tool.id}>{tool.label_tr} <span className="num">{formatToolValue(tool, toolValues[tool.id])}</span></span>
+                  ))}
+                </div>
+              )}
+              {MOCK_MODE && <span className="mock-preview-note">Mock mod · örnek şekil kullanılıyor</span>}
             </div>
 
-            <div className="workspace-layout">
-              <div className="workspace-main">
-                <div className="viewport-toolbar">
-                  <div className="view-switcher" role="group" aria-label="Model görünümü">
-                    {NOSE_VIEWS.map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        className={view === preset.id ? 'is-active' : ''}
-                        onClick={() => setView(preset.id)}
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="display-options">
-                    <label>
-                      <input type="checkbox" checked={showMeasurements} onChange={(event) => setShowMeasurements(event.currentTarget.checked)} />
-                      Ölçüm çizgileri
-                    </label>
-                    {workspaceMode !== 'edit' && (
-                      <label>
-                        <input type="checkbox" checked={showDifference} onChange={(event) => setShowDifference(event.currentTarget.checked)} />
-                        Fark haritası
-                      </label>
-                    )}
-                  </div>
-                </div>
-
-                <div className={`workspace-stage${workspaceMode === 'edit' ? ' is-editing' : ''}`}>
-                  {workspaceMode === 'edit' ? (
-                    <Viewer
-                      ref={viewerRef}
-                      modelUrl={modelUrl}
-                      placeholder={MOCK_MODE}
-                      regions={regions}
-                      values={toolValues}
-                      view={view}
-                      showMeasurements={showMeasurements}
-                      showDifference={showDifference}
-                      onCapability={onCapability}
-                    />
-                  ) : (
-                    <CompareView
-                      modelUrl={modelUrl}
-                      placeholder={MOCK_MODE}
-                      regions={regions}
-                      view={view}
-                      defaultValues={defaultValues}
-                      values={toolValues}
-                      mode={workspaceMode}
-                      showMeasurements={showMeasurements}
-                      showDifference={showDifference}
-                      viewerRef={viewerRef}
-                      onCapability={onCapability}
-                    />
-                  )}
-                  {MOCK_MODE && <span className="mock-preview-note">Mock mod · örnek şekil kullanılıyor</span>}
-                </div>
-
-                <div className="workspace-bottom">
-                  <div className="change-summary">
-                    <span className="eyebrow">YAPILAN DEĞİŞİKLİKLER</span>
-                    {changedTools.length === 0 ? (
-                      <p>Henüz değişiklik yapılmadı.</p>
-                    ) : (
-                      <div className="change-chips">
-                        {changedTools.map((tool) => (
-                          <span key={tool.id}>{tool.label_tr} · {formatToolValue(tool, toolValues[tool.id])}</span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  <div className="edit-actions">
-                    <button type="button" className="quiet-button" disabled={undoStack.length === 0} onClick={undoChange}>Geri al</button>
-                    <button type="button" className="quiet-button" disabled={changedTools.length === 0} onClick={resetTools}>Sıfırla</button>
-                  </div>
-                </div>
-
-                {(exportMessage || regionsError || modelUrlError || regionsLoading || viewerIssue || model.warnings.length > 0) && (
-                  <div className="workspace-notices" role="status">
-                    {regionsLoading && <p>Burun araçları yükleniyor…</p>}
-                    {regionsError && <p className="notice-warning">{regionsError}</p>}
-                    {modelUrlError && <p className="notice-warning">{modelUrlError}</p>}
-                    {viewerIssue && !regionsError && <p className="notice-warning">{viewerIssue}</p>}
-                    {model.warnings.map((warning, index) => <p className="notice-warning" key={`${warning}-${index}`}>{warning}</p>)}
-                    {exportMessage && <p>{exportMessage}</p>}
-                  </div>
+            <div className="stage-toolbar">
+              <div className="view-switcher" role="group" aria-label="Model görünümü">
+                {NOSE_VIEWS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={view === preset.id ? 'is-active' : ''}
+                    onClick={() => setView(preset.id)}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+              <div className="display-options">
+                <label>
+                  <input type="checkbox" checked={showMeasurements} onChange={(event) => setShowMeasurements(event.currentTarget.checked)} />
+                  Ölçüler
+                </label>
+                {workspaceMode !== 'edit' && (
+                  <label>
+                    <input type="checkbox" checked={showDifference} onChange={(event) => setShowDifference(event.currentTarget.checked)} />
+                    Fark haritası
+                  </label>
                 )}
               </div>
-
-              <ToolPanel
-                regions={regions}
-                values={toolValues}
-                canEdit={canEdit && !MOCK_MODE}
-                onChange={changeTool}
-                onFocusView={setView}
-              />
             </div>
+
+            {/* Yüzen eylem doku: sahnenin altında ortada; telefonda ekranın altına yapışır */}
+            <div className="action-dock-row">
+              <div className="action-dock" role="toolbar" aria-label="Düzenleme ve dışa aktarma">
+                <button type="button" className="dock-button" disabled={undoStack.length === 0} onClick={undoChange} aria-label="Geri al" title="Geri al">
+                  <Icon name="undo" />
+                  <span className="dock-label-optional">Geri al</span>
+                </button>
+                <button type="button" className="dock-button" disabled={changedTools.length === 0} onClick={resetTools} aria-label="Sıfırla" title="Sıfırla">
+                  <Icon name="reset" />
+                  <span className="dock-label-optional">Sıfırla</span>
+                </button>
+                <span className="dock-divider" aria-hidden="true" />
+                <button type="button" className="dock-button" onClick={exportJson} title="Değişiklik JSON’unu indir">
+                  <Icon name="download" />
+                  <span>JSON</span>
+                </button>
+                <button type="button" className="dock-button" onClick={() => void exportGlb()} title="Düzenlenmiş GLB modelini indir">
+                  <Icon name="download" />
+                  <span>GLB</span>
+                </button>
+                <button type="button" className="dock-button dock-button-primary" onClick={exportPdf}>
+                  <span>Pafta PDF</span>
+                  <span className="dock-arrow" aria-hidden="true">→</span>
+                </button>
+              </div>
+            </div>
+
+            {(exportMessage || regionsError || modelUrlError || regionsLoading || viewerIssue || model.warnings.length > 0) && (
+              <div className="workspace-notices" role="status">
+                {regionsLoading && <p>Burun araçları yükleniyor…</p>}
+                {regionsError && <p className="notice-warning">{regionsError}</p>}
+                {modelUrlError && <p className="notice-warning">{modelUrlError}</p>}
+                {viewerIssue && !regionsError && <p className="notice-warning">{viewerIssue}</p>}
+                {model.warnings.map((warning, index) => <p className="notice-warning" key={`${warning}-${index}`}>{warning}</p>)}
+                {exportMessage && <p>{exportMessage}</p>}
+              </div>
+            )}
+
+            <ToolPanel
+              regions={regions}
+              values={toolValues}
+              canEdit={canEdit && !MOCK_MODE}
+              onChange={changeTool}
+              onFocusView={setView}
+            />
           </section>
         )}
       </main>

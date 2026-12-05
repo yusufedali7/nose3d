@@ -1,10 +1,12 @@
 import { Component, Suspense, forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { MutableRefObject, ReactNode } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
-import { Center, Line, OrbitControls, useGLTF } from '@react-three/drei'
+import { Center, OrbitControls, useGLTF } from '@react-three/drei'
 import { Mesh, NoToneMapping, Vector3 } from 'three'
 import type { Object3D } from 'three'
 import { createSceneEdit } from '../tools/deform'
+import { DimensionProjector, DimensionSvg, tipAngleDegrees } from './DimensionOverlay'
+import type { DimensionElements, DimensionValues } from './DimensionOverlay'
 import type { NoseRegions, NoseView } from '../tools/types'
 
 export interface ViewerHandle {
@@ -22,6 +24,8 @@ interface ViewerProps {
   showMeasurements?: boolean
   showDifference?: boolean
   onCapability?: (canEdit: boolean, issue: string) => void
+  /** Modelden ölçülen değerler (karşılaştırma tablosu için). */
+  onMeasurements?: (values: DimensionValues) => void
 }
 
 interface ViewerStatus {
@@ -29,6 +33,7 @@ interface ViewerStatus {
   issue: string
   lengthMm: number | null
   widthMm: number | null
+  tipAngleDeg: number | null
   maxDisplacementMm: number
 }
 
@@ -46,6 +51,11 @@ const VIEW_CAMERAS: Record<NoseView, [number, number, number]> = {
 }
 const ORIGIN: [number, number, number] = [0, 0, 0]
 
+
+function formatMm(value: number) {
+  return `${value.toFixed(1).replace('.', ',')} mm`
+}
+
 function CameraPreset({
   view,
   enabled,
@@ -56,8 +66,11 @@ function CameraPreset({
   noseTarget?: [number, number, number] | null
 }) {
   const camera = useThree((state) => state.camera)
+  // Dar/dik alanlarda (yan yana, tablet, telefon) kafa yatayda da sığsın: kamera en-boy oranına göre geri çekilir.
+  const aspect = useThree((state) => state.size.width / Math.max(1, state.size.height))
+  const fit = aspect < 0.95 ? Math.min(2.2, 0.95 / aspect) : 1
   const [tx, ty, tz] = view === 'bottom' && noseTarget ? noseTarget : ORIGIN
-  const [x, y, z] = VIEW_CAMERAS[view]
+  const [x, y, z] = VIEW_CAMERAS[view].map((value) => value * fit) as [number, number, number]
 
   useEffect(() => {
     camera.position.set(tx + x, ty + y, tz + z)
@@ -77,6 +90,7 @@ function ViewerContents({
   showMeasurements,
   showDifference,
   sceneRef,
+  dimensionElements,
   onCapability,
   onStatus,
 }: {
@@ -88,9 +102,11 @@ function ViewerContents({
   showMeasurements: boolean
   showDifference: boolean
   sceneRef: { current: Object3D | null }
+  dimensionElements: MutableRefObject<DimensionElements>
   onCapability?: (canEdit: boolean, issue: string) => void
   onStatus: (status: ViewerStatus) => void
 }) {
+  const groupRef = useRef<Object3D | null>(null)
   const { scene: source } = useGLTF(modelUrl)
   const edit = useMemo(
     () => createSceneEdit(source, regions, values, showDifference),
@@ -109,6 +125,7 @@ function ViewerContents({
       issue: edit.issue,
       lengthMm: measureMillimeters(edit.landmarks, 'nasion', 'pronasale'),
       widthMm: measureMillimeters(edit.landmarks, 'alare_l', 'alare_r'),
+      tipAngleDeg: tipAngleDegrees(edit.landmarks),
       maxDisplacementMm: edit.maxDisplacementMm,
     })
     return () => {
@@ -137,8 +154,6 @@ function ViewerContents({
       : null),
     [pronasale, boxCenter],
   )
-  const lengthLine = getLine(edit.landmarks, 'nasion', 'pronasale')
-  const widthLine = getLine(edit.landmarks, 'alare_l', 'alare_r')
   return (
     <>
       <CameraPreset view={view} enabled={controlsEnabled} noseTarget={noseTarget} />
@@ -147,12 +162,13 @@ function ViewerContents({
         cacheKey={source}
         onCentered={handleCentered}
       >
-        <group>
+        <group ref={groupRef}>
           <primitive object={edit.scene} dispose={null} />
-          {showMeasurements && lengthLine && <Line points={lengthLine} color="#c27f5d" lineWidth={2} />}
-          {showMeasurements && widthLine && <Line points={widthLine} color="#5e8e87" lineWidth={2} />}
         </group>
       </Center>
+      {showMeasurements && (
+        <DimensionProjector landmarks={edit.landmarks} groupRef={groupRef} elements={dimensionElements} />
+      )}
     </>
   )
 }
@@ -181,7 +197,7 @@ function PlaceholderModel() {
     <Center>
       <mesh>
         <boxGeometry args={[0.1, 0.1, 0.1]} />
-        <meshStandardMaterial color="#c9a88f" />
+        <meshStandardMaterial color="#d9d2c4" />
       </mesh>
     </Center>
   )
@@ -221,6 +237,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
     showMeasurements = false,
     showDifference = false,
     onCapability,
+    onMeasurements,
   },
   ref,
 ) {
@@ -231,8 +248,13 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
     issue: '',
     lengthMm: null,
     widthMm: null,
+    tipAngleDeg: null,
     maxDisplacementMm: 0,
   })
+  const dimensionElements = useRef<DimensionElements>({})
+  useEffect(() => {
+    if (status.loaded) onMeasurements?.({ lengthMm: status.lengthMm, tipAngleDeg: status.tipAngleDeg, widthMm: status.widthMm })
+  }, [status.loaded, status.lengthMm, status.tipAngleDeg, status.widthMm, onMeasurements])
 
   useImperativeHandle(ref, () => ({
     getScene: () => sceneRef.current,
@@ -244,14 +266,14 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
       <div className="viewer-root">
         <Canvas
           camera={{ position: VIEW_CAMERAS[view], fov: 35, near: 0.01, far: 10 }}
-          gl={{ antialias: true, preserveDrawingBuffer: true, toneMapping: NoToneMapping }}
+          gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true, toneMapping: NoToneMapping }}
           onCreated={({ gl }) => {
             canvasRef.current = gl.domElement
           }}
         >
-          <color attach="background" args={['#f5f1ed']} />
+          {/* Arka plan yok: tuval saydam, arkadaki milimetrik kâğıt (CSS) görünür. */}
           {/* Ton eşleme yok: dokunun fotoğraf renkleri korunur; yumuşak ışık (pürüzlülük 1, metalik 0). */}
-          <hemisphereLight args={['#ffffff', '#d9cfc7', 1.6]} />
+          <hemisphereLight args={['#ffffff', '#efe9cc', 1.6]} />
           <directionalLight position={[0, 0.4, 1]} intensity={0.9} />
           <Suspense fallback={null}>
             {placeholder ? (
@@ -269,6 +291,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
                 showMeasurements={showMeasurements}
                 showDifference={showDifference}
                 sceneRef={sceneRef}
+                dimensionElements={dimensionElements}
                 onCapability={onCapability}
                 onStatus={setStatus}
               />
@@ -280,18 +303,18 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
           <div className="viewer-loading" role="status">3D model yükleniyor…</div>
         )}
         {!placeholder && status.issue && <div className="viewer-capability" role="status">{status.issue}</div>}
-        {showMeasurements && (status.lengthMm !== null || status.widthMm !== null) && (
-          <div className="viewer-measurements">
-            {status.lengthMm !== null && <span>Burun uzunluğu · {status.lengthMm.toFixed(1)} mm</span>}
-            {status.widthMm !== null && <span>Kanat genişliği · {status.widthMm.toFixed(1)} mm</span>}
-          </div>
+        {showMeasurements && !placeholder && status.loaded && (
+          <DimensionSvg
+            values={{ lengthMm: status.lengthMm, tipAngleDeg: status.tipAngleDeg, widthMm: status.widthMm }}
+            elements={dimensionElements}
+          />
         )}
         {showDifference && status.maxDisplacementMm > 0 && (
           <div className="difference-legend">
             <span>Fark haritası</span>
-            <span>Az</span>
+            <span className="num">0</span>
             <i aria-hidden="true" />
-            <span>Çok · {status.maxDisplacementMm.toFixed(1)} mm</span>
+            <span className="num">{formatMm(status.maxDisplacementMm)}</span>
           </div>
         )}
       </div>
