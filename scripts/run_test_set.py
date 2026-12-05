@@ -11,7 +11,9 @@ Klasör düzeni (ikisi de olur):
     <klasör>/<kişi>_<görünüm>.jpg            → gevşek dosyalar ad önekine göre gruplanır
 Dosya adları Türkçe/İngilizce, büyük/küçük harf fark etmez: ön/on/front, sağ/sag/right, sol/left,
 profil/profile/90, çapraz/45; .jpg .jpeg .png .heic .heif; video .mp4 .mov.
-Bir görünüm eksik/belirsizse algılanan eşleme yazdırılır ve e/h sorulur (--yes ile sormadan devam).
+Adı anlaşılmayan dosyalar (IMG_1234.jpg, WhatsApp Image …) MediaPipe yaw'ına göre atanır: en cepheden = ön,
+yaw > 0 = sağ, < 0 = sol, taraftaki büyük |yaw| = 90°, küçüğü = 45°. Seçilen eşleme yazdırılır; araç ASLA
+sormaz ve ad yüzünden hiçbir kişiyi atlamaz (--yes eski betiklerle uyumluluk için duruyor).
 
 Sıra: Kişi 1 önce ve TEK BAŞINA (zorunlu: 10 dk içinde model yoksa takım 0 alır), sonra 2 ve 3.
 Çıktı: <out>/<kişi>/head.glb, nose_regions.json, changes.json (değişiklik JSON'u, araçlar varsayılanda),
@@ -49,8 +51,14 @@ FRONT_WORDS = {"on", "onden", "front", "frontal", "duz", "karsi"}
 RIGHT_WORDS = {"sag", "right"}
 LEFT_WORDS = {"sol", "left"}
 PROFILE_WORDS = {"90", "profil", "profile"}
+SIDE_WORD = "yan"  # Türkçe "yan" = profil → 90° (45/çapraz yazıyorsa 45)
 DIAG_WORDS = {"45", "capraz", "diagonal", "oblique", "ceyrek"}
-VIEW_WORDS = FRONT_WORDS | RIGHT_WORDS | LEFT_WORDS | PROFILE_WORDS | DIAG_WORDS | {"r", "l", "video", "vid"}
+VIEW_WORDS = FRONT_WORDS | RIGHT_WORDS | LEFT_WORDS | PROFILE_WORDS | DIAG_WORDS | {"r", "l", "yan", "video", "vid"}
+# Telefon/mesajlaşma dosya adlarındaki anlamsız sözcükler: kişi adı sayılmaz (IMG_1234, WhatsApp Image … at 12.31.04)
+GENERIC_WORDS = {"img", "image", "images", "photo", "foto", "fotograf", "resim", "whatsapp", "dsc", "dscn", "pxl", "mvimg",
+                 "screenshot", "at", "copy", "kopya", "jpeg", "jpg", "png", "heic", "heif", "mov", "mp4", "vid", "video"}
+YAW_PROFILE_MIN = 40.0  # MediaPipe büyük açıyı küçük okur (45° ≈ 27–35°, profil ≈ 50–60°): bu değerden büyük → 90° adayı
+YAW_45_TYPICAL = 35.0
 _TR = str.maketrans({"ç": "c", "Ç": "c", "ğ": "g", "Ğ": "g", "ı": "i", "I": "i", "İ": "i", "ö": "o", "Ö": "o",
                      "ş": "s", "Ş": "s", "ü": "u", "Ü": "u"})
 
@@ -71,7 +79,8 @@ def classify(path: Path) -> tuple[str | None, str]:
     if ext not in IMAGE_EXTS:
         return None, "desteklenmeyen uzantı"
     w = set(words(path.stem))
-    has_angle = bool(w & (PROFILE_WORDS | DIAG_WORDS))
+    yan = SIDE_WORD in w
+    has_angle = bool(w & (PROFILE_WORDS | DIAG_WORDS)) or yan
     right = bool(w & RIGHT_WORDS) or ("r" in w and has_angle)
     left = bool(w & LEFT_WORDS) or ("l" in w and has_angle)
     if right and left:
@@ -82,6 +91,8 @@ def classify(path: Path) -> tuple[str | None, str]:
             return f"{side}90", ""
         if w & DIAG_WORDS:
             return f"{side}45", ""
+        if yan:
+            return f"{side}90", ""
         return f"{side}45", "açı yazmıyor, 45° varsayıldı"
     if w & FRONT_WORDS:
         return "front", ""
@@ -93,6 +104,8 @@ def classify(path: Path) -> tuple[str | None, str]:
 def person_key(path: Path) -> str:
     """Gevşek dosyada kişi adı: görünüm kelimeleri çıkarıldıktan sonra kalan ad (yoksa '')."""
     rest = [w for w in words(path.stem) if w not in VIEW_WORDS]
+    if all(w in GENERIC_WORDS or w.isdigit() for w in rest):  # IMG_1234, WhatsApp Image … → kişi adı yok
+        return ""
     return "_".join(rest)
 
 
@@ -132,6 +145,170 @@ def map_views(files: list[Path]) -> tuple[dict[str, Path], list[str]]:
         if v not in mapping:
             problems.append(f"zorunlu görünüm eksik: {VIEW_TR[v]}")
     return mapping, problems
+
+
+# ----------------------------------------------------------------------------- yaw ile görünüm ataması
+IMG_VIEWS = ("front", "right45", "left45", "right90", "left90")
+SIDES = (("right45", "right90"), ("left45", "left90"))
+
+
+def assign_by_yaw(pool: list[Path], open_slots: list[str], yaw_of) -> tuple[dict[str, Path], list[str]]:
+    """Adı anlaşılmayan fotoğrafları MediaPipe yaw'ına göre boş görünümlere dağıtır. ASLA kişiyi atlamaz.
+
+    yaw_of(dosya) → derece (landmarks.py kuralı: yaw > 0 = kişinin SAĞ yanağı görünür) ya da None (yüz bulunamadı).
+    Kurallar: en cepheden (|yaw| en küçük) = Ön; pozitif = sağ, negatif = sol; tarafta en büyük |yaw| ≥ 40° = 90°,
+    diğeri 45°; zorunlu görünümler (ön, 45'ler) isteğe bağlı 90'lardan önce dolar; yüz bulunamayan (gerçek profil)
+    dosyalar dosya sırasıyla kalan boşlara gider. Dönüş: (görünüm → dosya, açıklama satırları).
+    """
+    open_ = set(open_slots)
+    out: dict[str, Path] = {}
+    notes: list[str] = []
+    yaws = {f: yaw_of(f) if yaw_of else None for f in pool}
+    face = [f for f in pool if yaws[f] is not None]
+    noface = [f for f in pool if yaws[f] is None]  # havuz doğal dosya sırasında
+    if yaw_of is None and pool:
+        notes.append("MediaPipe kullanılamadı → dosya sırası (ön, sağ 45°, sol 45°, …) varsayıldı")
+
+    def take(view: str, f: Path, why: str) -> None:
+        out[view] = f
+        open_.discard(view)
+        notes.append(f"{VIEW_TR[view]} ← {f.name} ({why})")
+
+    def yaw_str(f: Path) -> str:
+        return f"yaw {yaws[f]:+.0f}°"
+
+    if "front" in open_ and face:
+        f0 = min(face, key=lambda f: abs(yaws[f]))
+        face.remove(f0)
+        take("front", f0, f"en cepheden, {yaw_str(f0)}")
+
+    right = sorted((f for f in face if yaws[f] >= 0), key=lambda f: -abs(yaws[f]))
+    left = sorted((f for f in face if yaws[f] < 0), key=lambda f: -abs(yaws[f]))
+    for need, have, other in (("right45", right, left), ("left45", left, right)):
+        if need in open_ and not have and len(other) >= 2:  # bir taraf boş, diğeri iki fazla: işareti en belirsiz olan taşınır
+            moved = min(other, key=lambda f: abs(yaws[f]))
+            other.remove(moved)
+            have.append(moved)
+            notes.append(f"{moved.name}: {yaw_str(moved)} ama {VIEW_TR[need]} boş → o tarafa atandı")
+
+    leftovers: list[Path] = []
+    for (s45, s90), cand in zip(SIDES, (right, left)):
+        cand = list(cand)
+        if s90 in open_ and cand:
+            big = [f for f in cand if abs(yaws[f]) >= YAW_PROFILE_MIN]
+            if big and (len(cand) >= 2 or s45 not in open_):  # zorunlu 45 önce: tek dosya 45 olur
+                f1 = max(big, key=lambda f: abs(yaws[f]))
+                cand.remove(f1)
+                take(s90, f1, f"profil, {yaw_str(f1)}")
+        if s45 in open_ and cand:
+            f2 = min(cand, key=lambda f: abs(abs(yaws[f]) - YAW_45_TYPICAL))
+            cand.remove(f2)
+            take(s45, f2, f"{yaw_str(f2)}")
+        leftovers += cand
+
+    # zorunlu görünümler hâlâ boşsa: artan fotoğraflar (|yaw| büyükten) ve yüz bulunamayanlar, dosya sırasıyla
+    spare = sorted(leftovers, key=lambda f: -abs(yaws[f])) + noface
+    for view in [v for v in ("front", "right45", "left45") if v in open_]:
+        if spare:
+            f = spare.pop(0)
+            take(view, f, "yüz bulunamadı, dosya sırası" if yaws[f] is None else f"yedek, {yaw_str(f)}")
+    # kalan 90'lar: yüz bulunamayan (gerçek profil) dosyalar sırayla
+    for view in [v for v in ("right90", "left90") if v in open_]:
+        nf = [f for f in spare if yaws[f] is None]
+        if nf:
+            spare.remove(nf[0])
+            take(view, nf[0], "yüz bulunamadı (profil), dosya sırasından varsayıldı — sağ/sol doğrulanamadı")
+    for f in spare:
+        notes.append(f"{f.name}: kullanılmadı (fazla fotoğraf)")
+    return out, notes
+
+
+def resolve_views(files: list[Path], yaw_of=None) -> tuple[dict[str, Path], list[str]]:
+    """Önce dosya adlarından (güvenli olanlar), sonra yaw ile: HER kişi için bir eşleme döndürür, asla atlamaz.
+
+    Güvenli ad = tek anlamlı, notsuz, ve o görünüm için ilk dosya. Gerisi (IMG_1234, WhatsApp Image …, çelişkili
+    adlar, çift dosya) havuza girer ve `assign_by_yaw` ile boş görünümlere dağıtılır.
+    """
+    mapping: dict[str, Path] = {}
+    pool: list[Path] = []
+    notes: list[str] = []
+    for f in files:
+        view, note = classify(f)
+        if view == "video":
+            mapping.setdefault("video", f)
+        elif view in IMG_VIEWS and not note and view not in mapping:
+            mapping[view] = f
+        elif f.suffix.lower() in IMAGE_EXTS:
+            pool.append(f)
+    open_slots = [v for v in IMG_VIEWS if v not in mapping]
+    if pool:
+        if yaw_of is not None and callable(getattr(yaw_of, "prepare", None)):
+            yaw_of.prepare()
+        assigned, anotes = assign_by_yaw(pool, open_slots, yaw_of)
+        mapping.update(assigned)
+        notes += ["adı anlaşılmayan dosyalar yaw ile atandı:"] + [f"  {n}" for n in anotes]
+    for v in REQUIRED:
+        if v not in mapping:
+            notes.append(f"UYARI: zorunlu görünüm eksik: {VIEW_TR[v]} (yeterli fotoğraf yok) — yine de denenecek")
+    return mapping, notes
+
+
+class MediaPipeYaw:
+    """Baş yaw'ı (derece, landmarks.py kuralı) için tembel yükleyici: yalnızca adlar anlaşılmazsa MediaPipe açılır.
+    Kullanılamazsa (mediapipe/model yok) None döner → dosya sırası."""
+
+    def __init__(self) -> None:
+        self.ready = False
+        self.landmarker = None
+
+    def prepare(self) -> None:
+        if self.ready:
+            return
+        self.ready = True
+        try:
+            sys.path.insert(0, str(ROOT / "backend"))
+            from app.landmarks import load_landmarker
+
+            task = next(iter(sorted((ROOT / "backend" / "assets").rglob("face_landmarker.task"))), None)
+            if task is None:
+                raise FileNotFoundError("face_landmarker.task yok")
+            self.landmarker = load_landmarker(task)
+        except Exception as e:  # noqa: BLE001
+            print(f"  ! MediaPipe açılamadı ({type(e).__name__}: {e}) → dosya sırası kullanılacak")
+
+    @staticmethod
+    def load_rgb(path: Path):
+        import cv2
+        import numpy as np
+
+        data = np.fromfile(str(path), dtype=np.uint8)
+        bgr = cv2.imdecode(data, cv2.IMREAD_COLOR)  # EXIF yönünü uygular
+        if bgr is not None:
+            return cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+        from PIL import Image, ImageOps
+
+        try:
+            import pillow_heif
+
+            pillow_heif.register_heif_opener()
+        except ImportError:
+            pass
+        with Image.open(path) as im:
+            return np.asarray(ImageOps.exif_transpose(im).convert("RGB"))
+
+    def __call__(self, path: Path):
+        self.prepare()
+        if self.landmarker is None:
+            return None
+        try:
+            from app.landmarks import _detect_raw, _euler_from_matrix
+
+            out = _detect_raw(self.landmarker, self.load_rgb(path))
+            if out is None or out[1] is None:
+                return None
+            return float(_euler_from_matrix(out[1])[0])
+        except Exception:  # noqa: BLE001 — okunamayan/bozuk fotoğraf: yüz yok sayılır, kişi atlanmaz
+            return None
 
 
 # ----------------------------------------------------------------------------- API istemcileri
@@ -285,16 +462,6 @@ def banner(idx: int, total: int, name: str, ok: bool, secs: float | None, notes:
     print("=" * 78, flush=True)
 
 
-def confirm(question: str, assume_yes: bool) -> bool:
-    if assume_yes:
-        print(f"{question} [e/h] e (--yes)")
-        return True
-    try:
-        return input(f"{question} [e/h] ").strip().lower() in {"e", "evet", "y", "yes"}
-    except EOFError:
-        return False
-
-
 # ----------------------------------------------------------------------------- main
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -304,7 +471,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, default=ROOT / "outputs" / "testrun", help="çıktı klasörü")
     ap.add_argument("--person", help="yalnızca bu kişiyi çalıştır")
     ap.add_argument("--dry-run", action="store_true", help="data/dev/pNN klasörleriyle (p01, p02, …) kayıt provası")
-    ap.add_argument("--yes", "-y", action="store_true", help="belirsiz eşlemede sormadan devam et")
+    ap.add_argument("--yes", "-y", action="store_true", help="eskiden belirsiz eşlemede sorardı; artık hiç sormaz (uyumluluk için duruyor)")
     args = ap.parse_args(argv)
 
     folder = args.folder or args.folder_opt or (ROOT / "data" / "dev" if args.dry_run else None)
@@ -324,17 +491,14 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"Test klasörü: {folder} · {len(people)} kişi: {', '.join(people)} · çıktı: {args.out}")
     plans: list[tuple[str, dict[str, Path] | None]] = []
+    yaw_of = MediaPipeYaw()
     for name, files in people.items():
-        mapping, problems = map_views(files)
+        mapping, notes = resolve_views(files, yaw_of)  # asla sormaz, asla atlamaz (--yes artık yalnızca uyumluluk için)
         print(f"\n{name}:")
         for v in VIEWS:
             print(f"  {VIEW_TR[v]:8} ← {mapping[v].name if v in mapping else '—'}")
-        for p in problems:
-            print(f"  ! {p}")
-        missing = [v for v in REQUIRED if v not in mapping]
-        if problems and not confirm(f"  {name} bu eşlemeyle çalıştırılsın mı?" + (" (zorunlu görünüm EKSİK)" if missing else ""), args.yes):
-            plans.append((name, None))
-            continue
+        for n in notes:
+            print(f"  ! {n}")
         plans.append((name, mapping))
 
     client = make_client(args.api)

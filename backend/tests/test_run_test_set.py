@@ -22,6 +22,7 @@ _spec.loader.exec_module(rts)
         ("right90.jpg", "right90"), ("Sağ Profil.jpg", "right90"), ("sag_90.JPG", "right90"), ("right-profile.png", "right90"),
         ("left90.jpg", "left90"), ("SOL PROFIL.jpg", "left90"), ("left_profile.heic", "left90"),
         ("video.mp4", "video"), ("Kisi1 donus.MOV", "video"),
+        ("sag yan.jpg", "right90"), ("Sol_Yan.JPEG", "left90"), ("sağ yan çapraz.jpg", "right45"),
     ],
 )
 def test_classify(name, view):
@@ -147,11 +148,110 @@ def test_one_bad_person_does_not_stop_the_run(tmp_path, monkeypatch, capsys):
     assert len(rows) == 4 and "error:RuntimeError" in rows[2]
 
 
-def test_person_filter_and_unconfirmed_mapping_is_skipped(tmp_path, monkeypatch):
-    touch(tmp_path / "in" / "p01" / "front.jpg")  # sol/sağ eksik → onay sorulur, stdin yok → atlanır
+def test_person_filter_and_incomplete_person_is_attempted_not_skipped(tmp_path, monkeypatch, capsys):
+    touch(tmp_path / "in" / "p01" / "front.jpg")  # yalnızca ön: zorunlu görünümler eksik → ATLANMAZ, denenir
     for v in ("front", "right45", "left45"):
         touch(tmp_path / "in" / "p02" / f"{v}.jpg")
     monkeypatch.setattr(rts, "make_client", lambda api: FakeClient(fail_for="__yok__"))
-    monkeypatch.setattr("builtins.input", lambda *_: (_ for _ in ()).throw(EOFError))
+    monkeypatch.setattr(rts, "MediaPipeYaw", lambda: None)
+    monkeypatch.setattr("builtins.input", lambda *_: (_ for _ in ()).throw(AssertionError("araç soru sormamalı")))
     assert rts.main([str(tmp_path / "in"), "--out", str(tmp_path / "o1"), "--person", "p02"]) == 0
-    assert rts.main([str(tmp_path / "in"), "--out", str(tmp_path / "o2"), "--person", "p01"]) == 2
+    rts.main([str(tmp_path / "in"), "--out", str(tmp_path / "o2"), "--person", "p01"])
+    out = capsys.readouterr().out
+    assert "zorunlu görünüm eksik" in out and "eşleme onaylanmadı" not in out and "KİŞİ 1/1  ·  p01" in out
+
+
+# ----------------------------------------------------------------------------- yaw ile atama
+def yaw_table(table):
+    """Sahte MediaPipe: dosya adı → yaw (derece) ya da None (yüz yok)."""
+    return lambda f: table[f.name]
+
+
+def names(mapping):
+    return {v: f.name for v, f in mapping.items()}
+
+
+def test_generic_names_assigned_by_yaw():
+    files = [Path(f"IMG_{i}.jpg") for i in (1201, 1202, 1203)]
+    yaws = {"IMG_1201.jpg": 31.0, "IMG_1202.jpg": 2.0, "IMG_1203.jpg": -29.0}  # sağ45, ön, sol45 (MediaPipe küçük okur)
+    m, notes = rts.resolve_views(files, yaw_table(yaws))
+    assert names(m) == {"front": "IMG_1202.jpg", "right45": "IMG_1201.jpg", "left45": "IMG_1203.jpg"}
+    assert any("yaw ile atandı" in n for n in notes)
+
+
+def test_whatsapp_names_and_full_set_with_profiles():
+    files = [Path(f"WhatsApp Image 2026-12-06 at 12.31.0{i}.jpeg") for i in range(5)]
+    yaws = {f.name: y for f, y in zip(files, (55.0, -3.0, 33.0, -58.0, -31.0))}
+    m, _ = rts.resolve_views(files, yaw_table(yaws))
+    got = names(m)
+    assert got["front"].endswith("01.jpeg") and got["right90"].endswith("00.jpeg") and got["right45"].endswith("02.jpeg")
+    assert got["left90"].endswith("03.jpeg") and got["left45"].endswith("04.jpeg")
+
+
+def test_single_file_with_profile_like_yaw_still_fills_required_45():
+    files = [Path(n) for n in ("a.jpg", "b.jpg", "c.jpg")]
+    m, _ = rts.resolve_views(files, yaw_table({"a.jpg": 1.0, "b.jpg": 58.0, "c.jpg": -30.0}))
+    assert names(m)["right45"] == "b.jpg"  # zorunlu 45 isteğe bağlı 90'dan önce dolar, kişi eksik kalmaz
+
+
+def test_named_files_are_trusted_and_only_unclear_ones_use_yaw():
+    files = [Path(n) for n in ("front.jpg", "sag45.jpg", "IMG_77.jpg")]
+    m, _ = rts.resolve_views(files, yaw_table({"IMG_77.jpg": -33.0}))  # yalnızca IMG_77 ölçülür (diğerleri KeyError verirdi)
+    assert names(m) == {"front": "front.jpg", "right45": "sag45.jpg", "left45": "IMG_77.jpg"}
+
+
+def test_swapped_sign_one_side_empty_moves_least_certain_file():
+    files = [Path(n) for n in ("a.jpg", "b.jpg", "c.jpg")]
+    # üç fotoğraf da pozitif ölçüldü (sol fotoğraf yanlış işaretli): sol 45 boş kalmamalı
+    m, _ = rts.resolve_views(files, yaw_table({"a.jpg": 2.0, "b.jpg": 36.0, "c.jpg": 24.0}))
+    assert m["front"].name == "a.jpg" and {m["right45"].name, m["left45"].name} == {"b.jpg", "c.jpg"}
+
+
+def test_no_face_files_use_file_order_and_say_so():
+    files = [Path(n) for n in ("IMG_1.jpg", "IMG_2.jpg", "IMG_3.jpg", "IMG_4.jpg", "IMG_5.jpg")]
+    yaws = {"IMG_1.jpg": 1.0, "IMG_2.jpg": 30.0, "IMG_3.jpg": -30.0, "IMG_4.jpg": None, "IMG_5.jpg": None}  # son ikisi profil
+    m, notes = rts.resolve_views(files, yaw_table(yaws))
+    assert names(m)["right90"] == "IMG_4.jpg" and names(m)["left90"] == "IMG_5.jpg"
+    assert any("sağ/sol doğrulanamadı" in n for n in notes)
+
+
+def test_face_detection_failed_on_required_view_falls_back_to_order():
+    files = [Path(n) for n in ("IMG_1.jpg", "IMG_2.jpg", "IMG_3.jpg")]
+    m, _ = rts.resolve_views(files, yaw_table({"IMG_1.jpg": 0.0, "IMG_2.jpg": None, "IMG_3.jpg": -30.0}))
+    assert names(m) == {"front": "IMG_1.jpg", "left45": "IMG_3.jpg", "right45": "IMG_2.jpg"}  # yüz yok → boş zorunlu görünüme
+
+
+def test_no_mediapipe_means_file_order_never_skipped():
+    files = [Path(n) for n in ("IMG_1.jpg", "IMG_2.jpg", "IMG_3.jpg")]
+    m, notes = rts.resolve_views(files, None)
+    assert names(m) == {"front": "IMG_1.jpg", "right45": "IMG_2.jpg", "left45": "IMG_3.jpg"}
+    assert any("dosya sırası" in n for n in notes)
+
+
+def test_too_few_photos_warns_but_still_returns_a_mapping():
+    m, notes = rts.resolve_views([Path("IMG_1.jpg"), Path("IMG_2.jpg")], yaw_table({"IMG_1.jpg": 0.0, "IMG_2.jpg": 30.0}))
+    assert "front" in m and any("zorunlu görünüm eksik" in n for n in notes)
+
+
+def test_extra_photos_are_reported_not_fatal():
+    files = [Path(f"IMG_{i}.jpg") for i in range(1, 6)]
+    yaws = {"IMG_1.jpg": 0.0, "IMG_2.jpg": 33.0, "IMG_3.jpg": 36.0, "IMG_4.jpg": -30.0, "IMG_5.jpg": -34.0}
+    m, notes = rts.resolve_views(files, yaw_table(yaws))
+    assert {"front", "right45", "left45"} <= set(m) and sum("kullanılmadı" in n for n in notes) == 2
+
+
+def test_loose_generic_files_are_one_person(tmp_path):
+    for n in ("IMG_1201.jpg", "IMG_1202.jpg", "WhatsApp Image 2026-12-06 at 12.31.04.jpeg"):
+        touch(tmp_path / n)
+    people = rts.discover_people(tmp_path)
+    assert list(people) == [tmp_path.name] and len(people[tmp_path.name]) == 3  # her dosya ayrı "kişi" olmamalı
+
+
+def test_generic_names_end_to_end_run_never_skips(tmp_path, monkeypatch, capsys):
+    for n in ("IMG_1.jpg", "IMG_2.jpg", "IMG_3.jpg"):
+        touch(tmp_path / "in" / "kisi1" / n)
+    monkeypatch.setattr(rts, "make_client", lambda api: FakeClient(fail_for="__yok__"))
+    monkeypatch.setattr(rts, "MediaPipeYaw", lambda: None)  # MediaPipe yok → dosya sırası
+    assert rts.main([str(tmp_path / "in"), "--out", str(tmp_path / "out")]) == 0
+    out = capsys.readouterr().out
+    assert "BAŞARILI" in out and "dosya sırası" in out and (tmp_path / "out" / "kisi1" / "head.glb").exists()

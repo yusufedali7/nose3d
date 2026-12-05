@@ -23,13 +23,14 @@ C:\nose3d\venv\Scripts\python scripts/run_test_set.py --dry-run      # desktop
 backend/.venv/Scripts/python scripts/run_test_set.py --dry-run       # laptop
 
 # 1) Gizli set geldiğinde: önce KİŞİ 1 (zorunlu, 10 dk sınırı), sonra 2 ve 3 — tek komut sırayla çalıştırır
-backend/.venv/Scripts/python scripts/run_test_set.py <gizli_set_klasörü>
+C:\nose3d\venv\Scripts\python scripts/run_test_set.py <gizli_set_klasörü> --yes      # desktop (test günü komutu)
+backend/.venv/Scripts/python scripts/run_test_set.py <gizli_set_klasörü> --yes       # laptop
 
-# Yalnızca bir kişi / eşleme sorusunu atlamak
+# Yalnızca bir kişi
 backend/.venv/Scripts/python scripts/run_test_set.py <gizli_set_klasörü> --person <ad> --yes
 ```
 
-- Dosya adları Türkçe/İngilizce olabilir (ön/front, sağ/right, sol/left, 45/çapraz, 90/profil; jpg/png/heic, mp4/mov). Görünüm eksik ya da belirsizse eşleme yazdırılır ve e/h sorulur.
+- Dosya adları Türkçe/İngilizce olabilir (ön/front, sağ/right, sol/left, 45/çapraz, **yan = profil (90°)**, 90/profil; jpg/png/heic, mp4/mov). **Adı anlaşılmayan dosyalar (IMG_1234.jpg, WhatsApp Image …) MediaPipe yaw'ına göre atanır**: en cepheden = ön, yaw > 0 = sağ, < 0 = sol, taraftaki büyük |yaw| = 90°, küçüğü = 45°; yüz bulunamayan (gerçek profil) dosyalar dosya sırasıyla. Seçilen eşleme yazdırılır. Araç **hiç soru sormaz ve ad yüzünden hiçbir kişiyi atlamaz**; `--yes` eski komutlarla uyumluluk için durur.
 - Çıktı: `outputs/testrun/<kişi>/` → `head.glb`, `changes.json`, `nose_regions.json`, `response.json`, `timing.json`; özet `outputs/testrun/timing.csv` (git'e girmez). Yüklemeden önce bu klasörü kontrol et.
 - API'ye ulaşılamazsa araç işlem hattını kendi sürecinde çalıştırır ve bunu büyük harflerle yazar.
 - Ayrıntı: [scripts/README.md](scripts/README.md)
