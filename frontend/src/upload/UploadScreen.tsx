@@ -190,8 +190,8 @@ function PoseIcon({ view }: { view: ViewName }) {
     <svg className="pose-icon" viewBox="0 0 50 60" role="img" aria-label={description}>
       <title>{description}</title>
       {!isFront && <path d={arrowPath} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" />}
-      <path d="M11 57 C13 47 37 47 39 57" fill="#e3e6ea" stroke="currentColor" strokeWidth="1.5" />
-      <path d={facePath} fill="#f5f6f8" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M11 57 C13 47 37 47 39 57" fill="none" stroke="currentColor" strokeWidth="1.1" />
+      <path d={facePath} fill="none" stroke="currentColor" strokeWidth="1.1" />
       {!isProfile && (
         <>
           <path d={facesViewerLeft ? 'M21 29 h2 M29 29 h2' : 'M19 29 h2 M27 29 h2'} stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" />

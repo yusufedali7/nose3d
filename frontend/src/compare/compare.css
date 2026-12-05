@@ -5,7 +5,7 @@
   min-height: 360px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1px;
-  background: var(--border);
+  background: var(--rule);
 }
 
 .compare-viewport {
@@ -13,7 +13,7 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--canvas);
+  background: var(--graph-paper);
 }
 
 .compare-viewport > .viewer-root {
@@ -21,20 +21,32 @@
   inset: 0;
 }
 
+/* Öncesi / Sonrası: her zaman görünür, kâğıt üzerinde çerçeveli etiket */
 .compare-label {
   position: absolute;
   z-index: 3;
   top: 14px;
   left: 14px;
-  padding: 7px 10px;
-  border: 1px solid rgb(255 255 255 / 70%);
-  border-radius: 999px;
-  color: var(--text);
-  background: rgb(255 255 255 / 86%);
-  font-size: 10px;
-  font-weight: 750;
-  letter-spacing: 0.08em;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 10px;
+  border: 1px solid var(--rule);
+  color: var(--ink);
+  background: var(--paper);
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 600;
   pointer-events: none;
+}
+
+.compare-label small {
+  color: var(--pencil);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
 .compare-wipe {
@@ -43,7 +55,7 @@
   height: 100%;
   min-height: 360px;
   overflow: hidden;
-  background: var(--canvas);
+  background: var(--graph-paper);
 }
 
 .compare-layer {
@@ -54,6 +66,25 @@
 .compare-layer > .viewer-root {
   position: absolute;
   inset: 0;
+}
+
+/* Perde çizgisi: kırmızı kalemle çekilmiş dikey çizgi */
+.wipe-line {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px solid var(--red);
+  pointer-events: none;
+}
+
+.compare-wipe .viewer-placeholder-label {
+  display: none;
+}
+
+.compare-wipe ~ .mock-preview-note {
+  bottom: 76px;
 }
 
 .compare-wipe .compare-label-before {
@@ -75,22 +106,15 @@
   grid-template-columns: auto minmax(100px, 1fr);
   align-items: center;
   gap: 14px;
-  padding: 11px 14px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: rgb(255 255 255 / 93%);
-  box-shadow: 0 8px 26px rgb(20 24 31 / 9%);
+  padding: 8px 14px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
 }
 
 .wipe-control label {
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 650;
-}
-
-.wipe-control input {
-  width: 100%;
-  accent-color: var(--accent-strong);
+  color: var(--pencil);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 @media (max-width: 680px) {

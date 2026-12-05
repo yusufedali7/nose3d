@@ -5,6 +5,7 @@ import CompareView from './compare/CompareView'
 import type { ViewerHandle } from './viewer/Viewer'
 import Viewer from './viewer/Viewer'
 import ToolPanel from './tools/ToolPanel'
+import TitleBlock from './TitleBlock'
 import { displayToolUnit, getDefaultToolValues, NOSE_VIEWS, parseNoseRegions } from './tools/types'
 import type { NoseRegions, NoseTool, NoseView } from './tools/types'
 import { downloadChanges, downloadEditedGlb, downloadPlanPdf } from './export/exportTools'
@@ -12,6 +13,16 @@ import type { ChangeEntry } from './export/exportTools'
 import './workspace.css'
 
 type WorkspaceMode = 'edit' | 'side' | 'wipe'
+
+const SHEET_NO: Record<WorkspaceMode, string> = { edit: '02', side: '03', wipe: '04' }
+const VIEW_TITLES: Record<NoseView, string> = {
+  front: 'Ön',
+  right45: 'Sağ çapraz 45°',
+  right90: 'Sağ profil',
+  left45: 'Sol çapraz 45°',
+  left90: 'Sol profil',
+  bottom: 'Alt',
+}
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/+$/, '')
 const MOCK_MODE = import.meta.env.VITE_USE_MOCK === '1'
@@ -241,14 +252,17 @@ function App() {
     <div className="app">
       <header className="app-header">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">n</span>
+          <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M12 4 C12 9 13 12 15 15 C17 18 21 21 21 23 C21 25 18 25 16 24.5 M16 24.5 C16 26 15 27 13 28" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M3 16 H29" stroke="#c2361f" strokeWidth="0.8" />
+          </svg>
           <span className="brand-name">nose3d</span>
           <span className="brand-divider" />
           <span className="brand-caption">3D burun simülasyonu</span>
         </div>
         {model && (
           <div className="header-actions">
-            <span className="model-id">Model · {model.model_id}</span>
+            <span className="model-id">Model · <span className="num">{model.model_id}</span></span>
             <button type="button" className="header-action" onClick={exportJson}>JSON indir</button>
             <button type="button" className="header-action" onClick={() => void exportGlb()}>GLB indir</button>
             <button type="button" className="header-action header-action-accent" onClick={exportPdf}>Pafta PDF</button>
@@ -271,12 +285,12 @@ function App() {
               <div className="workspace-summary">
                 <span className="ready-dot" />
                 <strong>Model hazır</strong>
-                <span>Sunucu süresi · {formatNumber(model.elapsed_ms)} ms</span>
+                <span>Sunucu süresi · <span className="num">{formatNumber(model.elapsed_ms)} ms</span></span>
                 <details>
                   <summary>İşlem adımları</summary>
                   <ul>
                     {Object.entries(model.steps_ms).map(([step, duration]) => (
-                      <li key={step}>{STEP_LABELS[step] ?? step}: {formatNumber(duration)} ms</li>
+                      <li key={step}>{STEP_LABELS[step] ?? step}: <span className="num">{formatNumber(duration)} ms</span></li>
                     ))}
                   </ul>
                 </details>
@@ -351,7 +365,7 @@ function App() {
                     ) : (
                       <div className="change-chips">
                         {changedTools.map((tool) => (
-                          <span key={tool.id}>{tool.label_tr} · {formatToolValue(tool, toolValues[tool.id])}</span>
+                          <span key={tool.id}>{tool.label_tr} · <span className="num">{formatToolValue(tool, toolValues[tool.id])}</span></span>
                         ))}
                       </div>
                     )}
@@ -385,7 +399,10 @@ function App() {
           </section>
         )}
       </main>
-      <footer className="app-footer">Bu araç tıbbi karar yerine geçmez.</footer>
+      <footer className="app-footer">
+        <p className="app-footer-note">Bu araç tıbbi karar yerine geçmez.</p>
+        <TitleBlock sheetNo={model ? SHEET_NO[workspaceMode] : '01'} viewLabel={model ? VIEW_TITLES[view] : 'Fotoğraf girişi'} />
+      </footer>
     </div>
   )
 }

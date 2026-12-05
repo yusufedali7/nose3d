@@ -46,6 +46,11 @@ const VIEW_CAMERAS: Record<NoseView, [number, number, number]> = {
 }
 const ORIGIN: [number, number, number] = [0, 0, 0]
 
+
+function formatMm(value: number) {
+  return `${value.toFixed(1).replace('.', ',')} mm`
+}
+
 function CameraPreset({
   view,
   enabled,
@@ -149,8 +154,8 @@ function ViewerContents({
       >
         <group>
           <primitive object={edit.scene} dispose={null} />
-          {showMeasurements && lengthLine && <Line points={lengthLine} color="#c27f5d" lineWidth={2} />}
-          {showMeasurements && widthLine && <Line points={widthLine} color="#5e8e87" lineWidth={2} />}
+          {showMeasurements && lengthLine && <Line points={lengthLine} color="#c2361f" lineWidth={1.5} />}
+          {showMeasurements && widthLine && <Line points={widthLine} color="#1e1e1e" lineWidth={1.5} dashed dashSize={0.002} gapSize={0.0015} />}
         </group>
       </Center>
     </>
@@ -181,7 +186,7 @@ function PlaceholderModel() {
     <Center>
       <mesh>
         <boxGeometry args={[0.1, 0.1, 0.1]} />
-        <meshStandardMaterial color="#b8bec7" />
+        <meshStandardMaterial color="#d9d2c4" />
       </mesh>
     </Center>
   )
@@ -244,14 +249,14 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
       <div className="viewer-root">
         <Canvas
           camera={{ position: VIEW_CAMERAS[view], fov: 35, near: 0.01, far: 10 }}
-          gl={{ antialias: true, preserveDrawingBuffer: true, toneMapping: NoToneMapping }}
+          gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true, toneMapping: NoToneMapping }}
           onCreated={({ gl }) => {
             canvasRef.current = gl.domElement
           }}
         >
-          <color attach="background" args={['#eef0f3']} />
+          {/* Arka plan yok: tuval saydam, arkadaki milimetrik kâğıt (CSS) görünür. */}
           {/* Ton eşleme yok: dokunun fotoğraf renkleri korunur; yumuşak ışık (pürüzlülük 1, metalik 0). */}
-          <hemisphereLight args={['#ffffff', '#d4d8de', 1.6]} />
+          <hemisphereLight args={['#ffffff', '#e6dfd2', 1.6]} />
           <directionalLight position={[0, 0.4, 1]} intensity={0.9} />
           <Suspense fallback={null}>
             {placeholder ? (
@@ -282,16 +287,16 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
         {!placeholder && status.issue && <div className="viewer-capability" role="status">{status.issue}</div>}
         {showMeasurements && (status.lengthMm !== null || status.widthMm !== null) && (
           <div className="viewer-measurements">
-            {status.lengthMm !== null && <span>Burun uzunluğu · {status.lengthMm.toFixed(1)} mm</span>}
-            {status.widthMm !== null && <span>Kanat genişliği · {status.widthMm.toFixed(1)} mm</span>}
+            {status.lengthMm !== null && <span>Burun uzunluğu · <span className="num">{formatMm(status.lengthMm)}</span></span>}
+            {status.widthMm !== null && <span>Kanat genişliği · <span className="num">{formatMm(status.widthMm)}</span></span>}
           </div>
         )}
         {showDifference && status.maxDisplacementMm > 0 && (
           <div className="difference-legend">
             <span>Fark haritası</span>
-            <span>Az</span>
+            <span className="num">0</span>
             <i aria-hidden="true" />
-            <span>Çok · {status.maxDisplacementMm.toFixed(1)} mm</span>
+            <span className="num">{formatMm(status.maxDisplacementMm)}</span>
           </div>
         )}
       </div>

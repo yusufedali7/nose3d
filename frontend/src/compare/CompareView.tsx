@@ -66,12 +66,13 @@ export default function CompareView({
         <div className="compare-layer compare-layer-before">{before}</div>
         <div
           className="compare-layer compare-layer-after"
-          style={{ clipPath: `inset(0 ${100 - wipePosition}% 0 0)` }}
+          style={{ clipPath: `inset(0 0 0 ${wipePosition}%)` }}
         >
           {after}
         </div>
-        <span className="compare-label compare-label-before">ÖNCE</span>
-        <span className="compare-label compare-label-after">SONRA</span>
+        <div className="wipe-line" style={{ left: `${wipePosition}%` }} aria-hidden="true" />
+        <span className="compare-label compare-label-before">Öncesi</span>
+        <span className="compare-label compare-label-after">Sonrası</span>
         <div className="wipe-control">
           <label htmlFor="wipe-position">Karşılaştırma çizgisi</label>
           <input
@@ -90,11 +91,11 @@ export default function CompareView({
   return (
     <div className="compare-side-by-side">
       <section className="compare-viewport">
-        <span className="compare-label">ÖNCE · Başlangıç modeli</span>
+        <span className="compare-label">Öncesi <small>Başlangıç modeli</small></span>
         {before}
       </section>
       <section className="compare-viewport">
-        <span className="compare-label">SONRA · Düzenlenmiş model</span>
+        <span className="compare-label">Sonrası <small>Düzenlenmiş model</small></span>
         {after}
       </section>
     </div>
