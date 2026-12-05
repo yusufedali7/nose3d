@@ -16,7 +16,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 from app.fit import fit_multiview  # noqa: E402
 
-VIEWS = ("front", "right45", "left45")
+VIEWS = ("front", "right45", "left45", "right90", "left90")
 EXTS = (".jpg", ".jpeg", ".png")
 
 

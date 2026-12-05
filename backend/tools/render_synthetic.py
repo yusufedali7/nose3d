@@ -19,7 +19,7 @@ from PIL import Image
 
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
-from app.fit import FLIP, VIEW_YAW_DEG, Camera, _rvec_from_euler  # noqa: E402
+from app.fit import FLIP, Camera, _rvec_from_euler  # noqa: E402
 from app.flame_model import load_flame  # noqa: E402
 
 SKIN, LIPS, SCLERA, IRIS, BG = (222, 184, 160), (175, 95, 95), (235, 235, 230), (60, 45, 35), (110, 120, 135)
@@ -35,6 +35,24 @@ def vertex_colors(flame, V: np.ndarray) -> np.ndarray:
         front = idx[(V[idx, 2] - ctr[2]) > 0.009]
         c[front] = IRIS
     return c
+
+
+def nose_bumps(flame, V: np.ndarray, rng, amp: float) -> np.ndarray:
+    """Burun maskesinde 3 simetrik Gauss tümseği (normal yönünde, yarıçap 8 mm, genlik ~N(0, amp))."""
+    fn = np.cross(V[flame.faces[:, 1]] - V[flame.faces[:, 0]], V[flame.faces[:, 2]] - V[flame.faces[:, 0]])
+    vn = np.zeros_like(V)
+    for k in range(3):
+        np.add.at(vn, flame.faces[:, k], fn)
+    vn /= np.linalg.norm(vn, axis=1, keepdims=True) + 1e-12
+    nose = flame.masks["nose"]
+    mid = nose[np.abs(V[nose, 0]) < 0.004]  # orta hat: tümsekler simetrik kalsın
+    d = np.zeros(len(V))
+    for c in rng.choice(mid, 3, replace=False):
+        r2 = np.square(V - V[c]).sum(1)
+        d += rng.normal(0, amp) * np.exp(-r2 / (2 * 0.008**2))
+    w = np.zeros(len(V))
+    w[nose] = 1.0
+    return (d * w)[:, None] * vn
 
 
 def render(V: np.ndarray, faces: np.ndarray, colors: np.ndarray, cam: Camera) -> np.ndarray:
@@ -81,6 +99,9 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=BACKEND.parent / "data/synth/s01")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--size", type=int, nargs=2, default=(1024, 768), help="H W")
+    ap.add_argument("--yaws", type=float, nargs=2, default=(45.0, -45.0), help="right45 left45 yaw (derece)")
+    ap.add_argument("--profile", action="store_true", help="right90/left90 de render et (1920x1080, ayrı odak)")
+    ap.add_argument("--nose", type=float, default=0.0, help="burun tümsek genliği (mm, std); β ile ifade edilemeyen kişisel burun")
     args = ap.parse_args()
     rng = np.random.default_rng(args.seed)
     flame = load_flame(BACKEND / "assets")
@@ -89,18 +110,31 @@ def main() -> None:
     with torch.no_grad():
         V = flame(shape=torch.as_tensor(beta, device=flame.device)[None])
         V = (V - flame.eye_midpoint(V)[:, None])[0].cpu().numpy().astype(np.float64)
+    if args.nose > 0:
+        V = V + nose_bumps(flame, V, rng, args.nose * 1e-3)
     colors = vertex_colors(flame, V)
     H, W = args.size
     f = 1.2 * max(H, W)
     truth = {"beta": beta.tolist(), "cameras": {}}
     args.out.mkdir(parents=True, exist_ok=True)
-    for view, yaw in VIEW_YAW_DEG.items():
+    for view, yaw in {"front": 0.0, "right45": args.yaws[0], "left45": args.yaws[1]}.items():
         from scipy.spatial.transform import Rotation
 
         R = FLIP @ Rotation.from_rotvec(_rvec_from_euler(yaw, rng.normal(0, 3), rng.normal(0, 2))).as_matrix()
         cam = Camera(R, np.array([rng.normal(0, 0.005), 0.015, 0.6]), f, (H, W))
         Image.fromarray(render(V, flame.faces, colors, cam)).save(args.out / f"{view}.png")
         truth["cameras"][view] = cam.to_dict()
+    truth["vertices"] = V.tolist()  # gerçek kafa (β + burun tümsekleri), normalize çerçeve
+    if args.profile:
+        from scipy.spatial.transform import Rotation
+
+        Hp, Wp = 1920, 1080
+        for view, yaw in {"right90": 90.0, "left90": -90.0}.items():
+            yaw += rng.normal(0, 4)  # gerçek profil fotoğrafları tam 90° değildir
+            R = FLIP @ Rotation.from_rotvec(_rvec_from_euler(yaw, rng.normal(0, 3), rng.normal(0, 2))).as_matrix()
+            cam = Camera(R, np.array([rng.normal(0, 0.01), 0.0, 0.7]), 1.0 * Hp, (Hp, Wp))
+            Image.fromarray(render(V, flame.faces, colors, cam)).save(args.out / f"{view}.png")
+            truth["cameras"][view] = cam.to_dict()
     (args.out / "truth.json").write_text(json.dumps(truth), encoding="utf-8")
     print("Yazıldı:", args.out)
 

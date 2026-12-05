@@ -211,7 +211,8 @@ def fit_detections(flame, dets: dict, debug_dir: Path | None = None, images: dic
 
     rigid_only: yalnızca 1. aşama (ortalama şekil, poz + f) — debug overlay için.
     """
-    views = [v for v in ("front", "right45", "left45") if v in dets] + [v for v in dets if v not in VIEW_YAW_DEG]
+    # Yalnızca 0°/±45° (MediaPipe ±90°'de güvenilmez; profil nose_refine.py'de siluetle kullanılır)
+    views = [v for v in VIEW_YAW_DEG if v in dets and dets[v] is not None]
     long_side = max(max(dets[v].image_size) for v in views)
     prob = _Problem(flame, dets, views, f0=1.2 * long_side)
     hist: list[float] = []
@@ -279,7 +280,7 @@ def fit_multiview(views: dict[str, str | Path], asset_dir: Path | None = None, d
     if flame is None or lm is None:
         flame, lm = _models(asset_dir)
     t0 = time.perf_counter()
-    images = {v: load_image(Path(p)) for v, p in views.items()}
+    images = {v: load_image(Path(p)) for v, p in views.items() if v in VIEW_YAW_DEG}
     dets = {v: d for v, im in images.items() if (d := lm.detect(im)) is not None}
     if "front" not in dets:
         raise ValueError("Ön fotoğrafta yüz bulunamadı")
