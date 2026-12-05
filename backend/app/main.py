@@ -332,7 +332,7 @@ async def reconstruct(
             tex = _attempt(
                 "texture.bake_texture", warnings, texture.bake_texture,
                 vertices, flame.faces, models["uv"][0], models["uv"][1], views, fit.cameras,
-                raster=models["uv_raster"], eyes=eyes or None, timings=tex_ms,
+                raster=models["uv_raster"], eyes=eyes or None, nose=masks.get("nose"), timings=tex_ms,
             )
             log.info("doku iç adımları: %s | görünümler: %s", tex_ms, sorted(views))
             if DEBUG_OVERLAYS:  # son mesh'in fotoğrafa izdüşümü: eksen/ayna hatası kanıtı
