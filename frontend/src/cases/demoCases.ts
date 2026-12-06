@@ -14,6 +14,8 @@ export interface DemoCase {
   changes: Record<string, number>
   /** Doktorun gerçek öncesi/sonrası fotoğrafları (public/cases/… — git'e girmez). Öncelik 1. */
   photos?: { before: string; after: string }
+  /** Kişi yapay zekâ ile üretilmiş (gerçek değil): galeri "onaylı" demez, açıkça yapay olduğunu yazar. */
+  synthetic?: boolean
   /** Uygulamada üretilmiş dokulu 3D kafa (ör. backend /outputs/<model_id>/…). Öncelik 2; yoksa ortalama örnek kafa. */
   model?: { glb_url: string; nose_regions_url: string }
 }
@@ -115,6 +117,7 @@ export function parseCases(raw: unknown): DemoCase[] {
       if (photos) item.photos = photos
       const model = parseModel(c.model_id, c.model)
       if (model) item.model = model
+      if (c.synthetic === true) item.synthetic = true
       out.push(item)
     }
   }

@@ -34,6 +34,14 @@ function CaseMedia({ item }: { item: DemoCase }) {
   return <CaseModel kind={item.sketch} changes={item.changes} model={item.model} fallback={sketch} />
 }
 
+/** Gerçek (onaylı) vaka varsa "Onaylı vakalar", yalnızca yapay kişiler varsa bunu açıkça söyler, yoksa demo. */
+function galleryTag(cases: DemoCase[]): string {
+  const withMedia = cases.filter((item) => item.photos || item.model)
+  if (withMedia.some((item) => !item.synthetic)) return 'Onaylı vakalar'
+  if (withMedia.length > 0) return 'Örnek vakalar · yapay zekâ ile üretilmiş kişiler'
+  return 'Örnek vakalar · demo'
+}
+
 function ChangeList({ changes }: { changes: Record<string, number> }) {
   return (
     <ul className="case-changes">
@@ -65,7 +73,7 @@ export default function CaseGallery({ selectedId, onSelect, audience = 'patient'
     <section className="case-gallery" id="onceki-vakalar" aria-labelledby="case-gallery-title">
       <header className="case-gallery-head">
         <span className="case-gallery-tag">
-          {cases.some((item) => item.photos || item.model) ? 'Onaylı vakalar' : 'Örnek vakalar · demo'}
+          {galleryTag(cases)}
         </span>
         <h2 id="case-gallery-title">{audience === 'doctor' ? 'Örnek vakalar' : 'Doktorunuzun önceki vakaları'}</h2>
         {audience === 'doctor' ? (
@@ -104,8 +112,14 @@ export default function CaseGallery({ selectedId, onSelect, audience = 'patient'
         })}
       </div>
       <p className="case-legend">
-        Fotoğraf ve 3D model, onay vermiş kişilere aittir. Fotoğrafı veya modeli olmayan vakalar ortalama bir örnek
-        kafada, uygulamadaki burun araçlarıyla gösterilir. Her yüz farklıdır; aynı sonuç garanti edilmez.
+        {cases.some((item) => (item.photos || item.model) && item.synthetic)
+          ? 'Örnek kişiler yapay zekâ ile üretilmiştir, gerçek kişi değildir; modelleri bu uygulamayla oluşturuldu. '
+          : ''}
+        {cases.some((item) => (item.photos || item.model) && !item.synthetic)
+          ? 'Gerçek vakaların fotoğraf ve 3D modeli, onay vermiş kişilere aittir. '
+          : ''}
+        Fotoğrafı veya modeli olmayan vakalar ortalama bir örnek kafada, uygulamadaki burun araçlarıyla gösterilir.
+        Her yüz farklıdır; aynı sonuç garanti edilmez.
       </p>
     </section>
   )
