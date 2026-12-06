@@ -61,8 +61,8 @@
 .case-card {
   display: grid;
   min-width: 0;
-  grid-template-columns: clamp(100px, 40%, 180px) minmax(0, 1fr);
-  grid-template-rows: 1fr auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
   gap: 14px 16px;
   padding: 16px;
   border: 1px solid var(--glass-border);
@@ -306,6 +306,17 @@
   background: var(--accent-strong);
 }
 
+/* Geri çek: ikincil görünüm (uygulamadan ayrılsın) */
+.reference-revert {
+  border: 1px solid var(--rule-strong);
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.reference-revert:not(:disabled):hover {
+  background: var(--paper-hover);
+}
+
 .reference-apply:disabled {
   cursor: not-allowed;
   opacity: 0.45;
@@ -323,34 +334,85 @@
   }
 }
 
-/* Vaka kartındaki 3D örnek (ortalama kafa, gerçek kişi değil) */
-.case-card .case-model {
+/* Vaka görseli: öncesi | sonrası yan yana (fotoğraf veya 3D), kartın üstünde tam genişlik.
+   Her yarı kare; 3D'de tek tuval ortadan kesilir, fotoğrafta iki figür. */
+.case-media {
   position: relative;
-  align-self: start;
   width: 100%;
-  height: auto;
-  aspect-ratio: 17 / 20;
+  aspect-ratio: 2 / 1;
+  overflow: hidden;
   border-radius: var(--radius);
   background: rgb(255 255 255 / 45%);
-  overflow: hidden;
 }
 
-.case-model canvas {
+.case-media canvas {
   display: block;
 }
 
-.case-model-phase {
+/* Ortadaki ayırıcı çizgi */
+.case-media::after {
   position: absolute;
-  left: 8px;
-  bottom: 6px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  font-size: 0.72rem;
-  background: rgb(255 255 255 / 80%);
-  color: var(--ink-soft, #4b5a4f);
+  top: 8px;
+  bottom: 8px;
+  left: 50%;
+  width: 1px;
+  content: '';
+  background: var(--rule-strong);
+  pointer-events: none;
 }
 
-.case-model-phase.is-after {
-  background: var(--accent-soft, #dfe9d8);
-  color: var(--accent, #1f5b2c);
+.case-photos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+}
+
+.case-photos figure {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+}
+
+.case-photos img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* "Öncesi" / "Sonrası" etiketleri her zaman görünür */
+.case-media-label {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  color: var(--pencil);
+  background: rgb(255 255 255 / 85%);
+  font-size: 11.5px;
+  font-weight: 650;
+  pointer-events: none;
+}
+
+.case-model .case-media-label.is-before,
+.case-photos .case-media-label {
+  left: 8px;
+}
+
+.case-model .case-media-label.is-after {
+  left: calc(50% + 8px);
+}
+
+.case-media-label.is-after {
+  color: var(--accent);
+  background: rgb(223 233 216 / 92%);
+}
+
+.case-media-note {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  color: var(--pencil);
+  font-size: 10.5px;
+  pointer-events: none;
 }

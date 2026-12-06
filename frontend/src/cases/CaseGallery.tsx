@@ -9,6 +9,31 @@ import { DEMO_CASES, TOOL_INFO, formatCaseValue, loadCases } from './demoCases'
 import type { DemoCase } from './demoCases'
 import './cases.css'
 
+/** Doktorun gerçek öncesi/sonrası fotoğrafları yan yana; biri yüklenemezse 3D'ye düşer. */
+function CasePhotos({ item, onError }: { item: DemoCase; onError: () => void }) {
+  if (!item.photos) return null
+  return (
+    <div className="case-media case-photos">
+      <figure>
+        <img src={item.photos.before} alt={`${item.title} — öncesi`} loading="lazy" onError={onError} />
+        <span className="case-media-label is-before">Öncesi</span>
+      </figure>
+      <figure>
+        <img src={item.photos.after} alt={`${item.title} — sonrası`} loading="lazy" onError={onError} />
+        <span className="case-media-label is-after">Sonrası</span>
+      </figure>
+    </div>
+  )
+}
+
+/** Öncelik: fotoğraf → vakanın 3D modeli → ortalama örnek kafa → çizim. */
+function CaseMedia({ item }: { item: DemoCase }) {
+  const [photoFailed, setPhotoFailed] = useState(false)
+  const sketch = <CaseSketch kind={item.sketch} changes={item.changes} />
+  if (item.photos && !photoFailed) return <CasePhotos item={item} onError={() => setPhotoFailed(true)} />
+  return <CaseModel kind={item.sketch} changes={item.changes} model={item.model} fallback={sketch} />
+}
+
 function ChangeList({ changes }: { changes: Record<string, number> }) {
   return (
     <ul className="case-changes">
@@ -37,7 +62,9 @@ export default function CaseGallery({ selectedId, onSelect }: CaseGalleryProps) 
   return (
     <section className="case-gallery" id="onceki-vakalar" aria-labelledby="case-gallery-title">
       <header className="case-gallery-head">
-        <span className="case-gallery-tag">Örnek vakalar · demo</span>
+        <span className="case-gallery-tag">
+          {cases.some((item) => item.photos || item.model) ? 'Onaylı vakalar' : 'Örnek vakalar · demo'}
+        </span>
         <h2 id="case-gallery-title">Doktorunuzun önceki vakaları</h2>
         <p>
           Beğendiğiniz bir sonucu referans olarak seçin. Kendi modeliniz oluşunca bu değişiklikleri
@@ -49,7 +76,7 @@ export default function CaseGallery({ selectedId, onSelect }: CaseGalleryProps) 
           const selected = item.id === selectedId
           return (
             <article key={item.id} className={`case-card${selected ? ' is-selected' : ''}`}>
-              <CaseModel kind={item.sketch} changes={item.changes} fallback={<CaseSketch kind={item.sketch} changes={item.changes} />} />
+              <CaseMedia item={item} />
               <div className="case-body">
                 <h3>{item.title}</h3>
                 <p>{item.summary}</p>
@@ -68,8 +95,8 @@ export default function CaseGallery({ selectedId, onSelect }: CaseGalleryProps) 
         })}
       </div>
       <p className="case-legend">
-        Örnekler ortalama bir yüz modelinde, uygulamadaki burun araçlarıyla gösterilir; gerçek hasta görüntüsü içermez.
-        Her yüz farklıdır; aynı sonuç garanti edilmez.
+        Fotoğraf ve 3D model, onay vermiş kişilere aittir. Fotoğrafı veya modeli olmayan vakalar ortalama bir örnek
+        kafada, uygulamadaki burun araçlarıyla gösterilir. Her yüz farklıdır; aynı sonuç garanti edilmez.
       </p>
     </section>
   )
@@ -78,12 +105,15 @@ export default function CaseGallery({ selectedId, onSelect }: CaseGalleryProps) 
 interface ReferenceCardProps {
   item: DemoCase
   canApply: boolean
+  /** Referans şu an modelde uygulanmış mı */
+  applied: boolean
   onApply: () => void
+  onRevert: () => void
   onClear: () => void
 }
 
 /** Düzenleme ekranında, hastanın seçtiği referans vaka. */
-export function ReferenceCard({ item, canApply, onApply, onClear }: ReferenceCardProps) {
+export function ReferenceCard({ item, canApply, applied, onApply, onRevert, onClear }: ReferenceCardProps) {
   return (
     <aside className="reference-card" aria-label="Seçilen referans vaka">
       <div className="reference-head">
@@ -97,9 +127,15 @@ export function ReferenceCard({ item, canApply, onApply, onClear }: ReferenceCar
           <ChangeList changes={item.changes} />
         </div>
       </div>
-      <button type="button" className="reference-apply" disabled={!canApply} onClick={onApply}>
-        Referansı modelime uygula
-      </button>
+      {applied ? (
+        <button type="button" className="reference-apply reference-revert" onClick={onRevert}>
+          Referansı geri çek
+        </button>
+      ) : (
+        <button type="button" className="reference-apply" disabled={!canApply} onClick={onApply}>
+          Referansı modelime uygula
+        </button>
+      )}
     </aside>
   )
 }
