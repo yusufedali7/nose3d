@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import guard_in, guard_out, llm, model_context, prompts
+from . import edit_agent, guard_in, guard_out, llm, model_context, prompts
 from .config import ROOT, load_settings
 from .kb import KnowledgeBase
 from .textnorm import fold, tokens
@@ -34,7 +34,7 @@ SIM_NOTE_TR = "Simülasyon bir görselleştirmedir; gerçek sonuç kemik, kıkı
 SIM_NOTE_EN = "The simulation is a visualisation; the real result depends on your bone, cartilage and skin. Discuss with your surgeon whether these values suit you."
 SIM_WORDS = ("simulasyon", "degisiklik", "yaptigim", "kaydir", "model", "arac", "3d", "bu ne demek", "simulation", "slider")
 
-app = FastAPI(title="nose3d chatbot", version="0.1.0")
+app = FastAPI(title="nose3d chatbot", version="0.2.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -48,10 +48,23 @@ class Turn(BaseModel):
     content: str = Field(max_length=4000)
 
 
+class ToolSpecIn(BaseModel):
+    """Sohbetle düzenleme için araç tanımı (regions.tools + o anki değer). Sınırlar buradan okunur."""
+    id: str
+    label: str = ""
+    unit: str = "mm"
+    min: float
+    max: float
+    step: float | None = None
+    default: float = 0.0
+    value: float | None = None
+
+
 class ModelContext(BaseModel):
     model_id: str | None = None
     tools: dict[str, float] = Field(default_factory=dict)
     units: dict[str, str] = Field(default_factory=dict)
+    tool_specs: list[ToolSpecIn] = Field(default_factory=list)
 
 
 class ChatRequest(BaseModel):
@@ -140,14 +153,17 @@ def chat(req: ChatRequest) -> ChatResponse:
     session = req.session_id or f"anon-{uuid.uuid4().hex[:12]}"
     checked = guard_in.check(req.message, lang)
     actions = model_context.focus_actions(checked.text)
-    flags = {"urgent": False, "out_of_scope": False, "handoff_suggested": False, "degraded": False, "filtered": False}
+    flags = {"urgent": False, "out_of_scope": False, "handoff_suggested": False, "degraded": False, "filtered": False,
+             "needs_clarification": False}
 
-    def done(answer: str, sources: list[Source], provider: str) -> ChatResponse:
+    def done(answer: str, sources: list[Source], provider: str, kind: str | None = None,
+             extra: dict | None = None) -> ChatResponse:
         ms = int((time.perf_counter() - t0) * 1000)
-        _log({"t": time.time(), "session": session, "lang": lang, "kind": checked.kind, "q": checked.text,
-              "sources": [s.id for s in sources], "provider": provider, "flags": flags, "ms": ms})
+        _log({"t": time.time(), "session": session, "lang": lang, "kind": kind or checked.kind, "q": checked.text,
+              "sources": [s.id for s in sources], "provider": provider, "flags": flags, "ms": ms, **(extra or {})})
         return ChatResponse(answer=answer, sources=sources, flags=flags, actions=actions,
-                            meta={"provider": provider, "ms": ms, "session_id": session, "masked": checked.masked})
+                            meta={"provider": provider, "ms": ms, "session_id": session, "masked": checked.masked,
+                                  "intent": kind or "chat"})
 
     if checked.fixed_answer:
         flags["urgent"] = checked.kind == "urgent"
@@ -155,6 +171,15 @@ def chat(req: ChatRequest) -> ChatResponse:
         return done(checked.fixed_answer, [], "rule")
 
     ctx = req.model_context.model_dump() if req.model_context else None
+
+    # Sohbetle düzenleme: komutsa RAG'e gitmeden cevaplanır (edit_agent.py)
+    edit = edit_agent.handle(checked.text, ctx, settings)
+    if edit is not None:
+        actions = edit.actions
+        flags["needs_clarification"] = edit.needs_clarification
+        flags["handoff_suggested"] = edit.refused
+        return done(edit.answer, [], edit.via, kind="edit",
+                    extra={"edit_actions": edit_agent.summarize_for_log(edit), "refused": edit.refused})
     context_text = model_context.describe(ctx)
     folded = fold(checked.text)
     about_sim = bool(ctx) and any(w in folded for w in SIM_WORDS)

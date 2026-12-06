@@ -2,19 +2,29 @@
  * Yüzen "Asistana sor" paneli. Chatbot servisine (chatbot/, varsayılan :8001) bağlanır.
  * Sözleşme: contracts/chat_api.md. Sahibi: chatbot ekibi.
  *
- * Model açıkken araç değerlerini (changes.json biçiminde) model_context olarak gönderir;
- * cevaptaki focus_tool aksiyonu kamerayı ilgili görünüme çevirir.
+ * Model açıkken araç değerlerini (changes.json biçiminde) ve araç tanımlarını (tool_specs) model_context olarak gönderir.
+ * Cevaptaki aksiyonlar sırayla uygulanır: set_tool → onSetTool (App.changeTool), undo → onUndo, reset → onReset,
+ * focus_tool → onFocusView. Aynı anda değil, her render'da bir tane: App'teki changeTool o anki toolValues'u
+ * kapanışta tuttuğu için arka arkaya çağrılırsa geri alma yığını bozulur.
  */
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import type { NoseRegions, NoseView } from '../tools/types'
+import type { NoseRegions, NoseTool, NoseView } from '../tools/types'
 import './chat.css'
 
 const CHAT_URL = (import.meta.env.VITE_CHAT_URL || 'http://localhost:8001').replace(/\/+$/, '')
 const VIEW_IDS: NoseView[] = ['front', 'right45', 'right90', 'left45', 'left90', 'bottom']
 
 interface ChatSource { n: number; id: string; title: string; status?: string }
-interface ChatAction { type: string; tool?: string; view?: string }
+interface ChatAction {
+  type: string
+  tool?: string
+  view?: string
+  value?: number
+  previous?: number
+  requested?: number
+  clamped?: boolean
+}
 interface ChatReply {
   answer: string
   sources: ChatSource[]
@@ -27,33 +37,94 @@ interface Message {
   sources?: ChatSource[]
   urgent?: boolean
   handoff?: boolean
+  edits?: string[]
+  undoSteps?: number
+  undone?: boolean
 }
 
 interface ChatPanelProps {
   regions?: NoseRegions | null
   values?: Record<string, number>
   modelId?: string
+  canEdit?: boolean
   onFocusView?: (view: NoseView) => void
+  onSetTool?: (toolId: string, value: number) => void
+  onUndo?: () => void
+  onReset?: () => void
 }
 
 const STARTERS_NO_MODEL = ['Burun estetiği nasıl bir ameliyat?', 'Fotoğrafı nasıl çekmeliyim?', 'Şişlik ne zaman iner?']
-const STARTERS_MODEL = ['Simülasyonda yaptığım değişiklik ne anlama geliyor?', 'Simülasyon gerçek sonucu gösterir mi?', 'Şişlik ne zaman iner?']
+const STARTERS_MODEL = [
+  'Kemeri 2 mm azalt', 'Burun ucunu 5 derece kaldır', 'Geri al',
+  'Simülasyonda yaptığım değişiklik ne anlama geliyor?', 'Simülasyon gerçek sonucu gösterir mi?',
+]
+const EDIT_TYPES = new Set(['set_tool', 'undo', 'reset'])
+const MINUS = '−'
+
+/** ToolPanel ile aynı adım: mm 0,1 · derece 0,5 · % 1 (sözleşme: tool_specs.step). */
+function stepFor(unit: NoseTool['unit']): number {
+  if (unit === 'deg') return 0.5
+  if (unit === '%') return 1
+  return 0.1
+}
+
+/** "−2 mm", "+5°", "%50" — Türkçe ondalık virgül, gerçek eksi işareti. */
+function formatValue(value: number, unit: NoseTool['unit'], withUnit = true): string {
+  const body = String(Math.round(Math.abs(value) * 100) / 100).replace('.', ',')
+  if (unit === '%') return withUnit ? `%${body}` : body
+  const sign = value === 0 ? '' : value > 0 ? '+' : MINUS
+  if (unit === 'deg') return `${sign}${body}°`
+  return withUnit ? `${sign}${body} mm` : `${sign}${body}`
+}
 
 function newSession() {
   return `web-${Math.random().toString(36).slice(2, 12)}`
 }
 
-export default function ChatPanel({ regions, values, modelId, onFocusView }: ChatPanelProps) {
+export default function ChatPanel({
+  regions, values, modelId, canEdit = false, onFocusView, onSetTool, onUndo, onReset,
+}: ChatPanelProps) {
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
+  const [queue, setQueue] = useState<ChatAction[]>([])
   const session = useRef(newSession())
   const logRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight })
   }, [messages, open])
+
+  // Aksiyon kuyruğu: her render'da bir aksiyon → App bir sonraki render'da güncel toolValues/undoStack ile çalışır.
+  useEffect(() => {
+    if (queue.length === 0) return
+    const [next, ...rest] = queue
+    if (next.type === 'set_tool' && next.tool && typeof next.value === 'number') onSetTool?.(next.tool, next.value)
+    else if (next.type === 'undo') onUndo?.()
+    else if (next.type === 'reset') onReset?.()
+    else if (next.type === 'focus_tool' && next.view && VIEW_IDS.includes(next.view as NoseView)) onFocusView?.(next.view as NoseView)
+    setQueue(rest)
+  }, [queue, onSetTool, onUndo, onReset, onFocusView])
+
+  function toolOf(id?: string): NoseTool | undefined {
+    return regions?.tools.find((tool) => tool.id === id)
+  }
+
+  function describeEdit(action: ChatAction): string {
+    if (action.type === 'undo') return '✓ Son değişiklik geri alındı'
+    if (action.type === 'reset') return '✓ Tüm araçlar sıfırlandı'
+    const tool = toolOf(action.tool)
+    if (!tool || typeof action.value !== 'number') return '✓ Değişiklik uygulandı'
+    const previous = typeof action.previous === 'number' ? formatValue(action.previous, tool.unit, false) : '?'
+    return `✓ ${tool.label_tr} ${previous} → ${formatValue(action.value, tool.unit)}${action.clamped ? ' (sınıra göre)' : ''}`
+  }
+
+  function undoMessage(index: number, steps: number) {
+    if (!canEdit || steps < 1) return
+    setQueue((q) => [...q, ...Array.from({ length: steps }, () => ({ type: 'undo' }))])
+    setMessages((m) => m.map((msg, i) => (i === index ? { ...msg, undone: true } : msg)))
+  }
 
   function modelContext() {
     if (!regions || !values) return undefined
@@ -66,7 +137,18 @@ export default function ChatPanel({ regions, values, modelId, onFocusView }: Cha
         units[tool.id] = tool.unit
       }
     }
-    return { model_id: modelId, tools, units }
+    // v2: sohbetle düzenleme sınırları istekle gider (backend sınırları koddan okumaz)
+    const tool_specs = regions.tools.map((tool) => ({
+      id: tool.id,
+      label: tool.label_tr,
+      unit: tool.unit,
+      min: tool.min,
+      max: tool.max,
+      step: stepFor(tool.unit),
+      default: tool.default,
+      value: values[tool.id] ?? tool.default,
+    }))
+    return { model_id: modelId, tools, units, tool_specs }
   }
 
   async function ask(text: string) {
@@ -83,15 +165,24 @@ export default function ChatPanel({ regions, values, modelId, onFocusView }: Cha
         body: JSON.stringify({ session_id: session.current, lang: 'tr', message, history, model_context: modelContext() }),
       })
       const data = (await response.json()) as ChatReply
+      const actions = data.actions ?? []
+      const editActions = actions.filter((a) => EDIT_TYPES.has(a.type))
+      const applyEdits = editActions.length > 0 && canEdit
+      let content = data.answer
+      if (editActions.length > 0 && !canEdit) {
+        content += '\n\nBu değişiklik uygulanmadı: düzenleme şu anda kullanılamıyor (model düzenlemeye hazır değil veya örnek modda).'
+      }
       setMessages((m) => [...m, {
         role: 'assistant',
-        content: data.answer,
+        content,
         sources: data.sources,
         urgent: data.flags?.urgent,
         handoff: data.flags?.handoff_suggested,
+        edits: applyEdits ? editActions.map(describeEdit) : undefined,
+        undoSteps: applyEdits ? editActions.filter((a) => a.type === 'set_tool' || a.type === 'reset').length : 0,
       }])
-      const focus = data.actions?.find((a) => a.type === 'focus_tool' && a.view)
-      if (focus?.view && onFocusView && VIEW_IDS.includes(focus.view as NoseView)) onFocusView(focus.view as NoseView)
+      const focus = actions.filter((a) => a.type === 'focus_tool' && a.view).slice(0, 1)
+      setQueue((q) => [...q, ...(applyEdits ? editActions : []), ...focus])
     } catch {
       setMessages((m) => [...m, { role: 'assistant', content: 'Asistana şu anda ulaşılamıyor. Biraz sonra tekrar deneyin.' }])
     } finally {
@@ -105,6 +196,7 @@ export default function ChatPanel({ regions, values, modelId, onFocusView }: Cha
   }
 
   const starters = regions ? STARTERS_MODEL : STARTERS_NO_MODEL
+  const lastEditIndex = messages.reduce((last, m, i) => ((m.undoSteps ?? 0) > 0 ? i : last), -1)
 
   return (
     <>
@@ -138,6 +230,16 @@ export default function ChatPanel({ regions, values, modelId, onFocusView }: Cha
                   </details>
                 )}
                 {m.handoff && !m.urgent && <span className="chat-handoff">Bu konuyu hekiminizle konuşmanızı öneririz.</span>}
+                {m.edits && m.edits.length > 0 && (
+                  <div className="chat-edits">
+                    {m.edits.map((line, j) => <span key={j} className="chat-edit-line">{line}</span>)}
+                    {(m.undoSteps ?? 0) > 0 && i === lastEditIndex && (
+                      m.undone
+                        ? <span className="chat-edit-undone">Geri alındı</span>
+                        : <button type="button" className="chat-edit-undo" onClick={() => undoMessage(i, m.undoSteps ?? 0)}>Geri al</button>
+                    )}
+                  </div>
+                )}
               </div>
             ))}
             {busy && <div className="chat-msg chat-bot chat-typing">Yazıyor…</div>}

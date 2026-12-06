@@ -431,7 +431,19 @@ function App() {
         )}
       </main>
       <footer className="app-footer">Bu araç tıbbi karar yerine geçmez.</footer>
-      <ChatPanel regions={model ? regions : null} values={toolValues} modelId={model?.model_id} onFocusView={setView} />
+      <ChatPanel
+        regions={model ? regions : null}
+        values={toolValues}
+        modelId={model?.model_id}
+        canEdit={Boolean(model && regions) && canEdit && !MOCK_MODE}
+        onFocusView={setView}
+        onSetTool={(toolId, value) => {
+          const tool = regions?.tools.find((t) => t.id === toolId)
+          if (tool) changeTool(tool, value)
+        }}
+        onUndo={undoChange}
+        onReset={resetTools}
+      />
     </div>
   )
 }
