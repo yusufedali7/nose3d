@@ -23,6 +23,10 @@ Sahibi: A. Burun doğruluğu, fit ayarı ve video denemelerinde kullanılan beti
 | `final_tables.py` | Ortalamaya çekme korelasyonu (hata ~ GT − FLAME ortalaması) ve legacy+2 / ava256+1 denek tablosu. Girdi: `benchmark_nose.py` raporları. | araç |
 | `renders.py` | p01–p04 burun renderları (legacy +2 / ava256 +1) → `debug/fit_tune/` | araç |
 
+## lmk_corr/: landmark düzeltmesi (Ava256, 36 denek)
+
+Ayrıntı: `lmk_corr/README.md`. **Kullanıldı (varsayılan açık)**: CV burun 3.81 → 3.45 mm, yüz 3.62 → 3.36 mm, kötüleşen 3/36. Ofsetler CC BY-NC 4.0 (ticari olmayan); `NOSE3D_LMK_CORRECTION=off` ile kapanır.
+
 ## ab/
 
 | Betik | İş | Sonuç |

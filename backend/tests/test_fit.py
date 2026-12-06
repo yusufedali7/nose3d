@@ -112,3 +112,31 @@ def test_video_views_share_focal_and_leave_photo_fit_alone(synth, monkeypatch):
     assert c.cameras["video_0"].focal != c.cameras["front"].focal
     monkeypatch.setattr(fm, "VIDEO_VIEW_WEIGHT", 0.0)
     assert "video_0" not in fm.fit_detections(fl, {**dets, "video_0": dets["front"]}).cameras
+
+def test_lmk_correction_default_on_loads_bundled_offsets(monkeypatch):
+    """Varsayılan: paketteki lmk_correction.json (Ava256 ortalaması, 40 landmark) yüklenir."""
+    import app.fit as fm
+
+    off = fm.load_lmk_offset(fm.LMK_CORRECTION_DEFAULT)
+    assert off.shape == (105, 3)
+    assert int((np.abs(off).sum(1) > 0).sum()) == 40
+    assert np.abs(off).max() < 0.006  # metre; en büyük düzeltme < 6 mm
+    monkeypatch.setattr(fm, "LMK_CORRECTION_PATH", str(fm.LMK_CORRECTION_DEFAULT))
+    assert np.array_equal(fm.load_lmk_offset(), off)
+    for v in ("off", "OFF", "0", "none"):
+        assert fm.load_lmk_offset(v) is None
+
+
+def test_lmk_correction_off_is_identical_to_uncorrected_fit(synth, monkeypatch):
+    """NOSE3D_LMK_CORRECTION=off → eski fit ile birebir aynı; açıkken farklı ama makul."""
+    import app.fit as fm
+
+    fl, dets = synth
+    base = fm.fit_detections(fl, dets, lmk_offset=None)
+    monkeypatch.setattr(fm, "LMK_CORRECTION_PATH", "off")
+    off = fm.fit_detections(fl, dets)  # "env" → off
+    assert np.array_equal(off.vertices, base.vertices)
+    monkeypatch.setattr(fm, "LMK_CORRECTION_PATH", str(fm.LMK_CORRECTION_DEFAULT))
+    on = fm.fit_detections(fl, dets)
+    d = np.linalg.norm(on.vertices - base.vertices, axis=1)
+    assert 0 < d.max() < 0.02
