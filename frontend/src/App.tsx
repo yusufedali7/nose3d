@@ -9,6 +9,11 @@ import { displayToolUnit, getDefaultToolValues, NOSE_VIEWS, parseNoseRegions } f
 import type { NoseRegions, NoseTool, NoseView } from './tools/types'
 import { downloadChanges, downloadEditedGlb, downloadPlanPdf } from './export/exportTools'
 import type { ChangeEntry } from './export/exportTools'
+import PatientNotice from './auth/PatientNotice'
+import { ROLE_LABEL } from './auth/role'
+import type { Role } from './auth/role'
+import AssistantPanel from './assistant/AssistantPanel'
+import './auth/auth.css'
 import './workspace.css'
 
 type WorkspaceMode = 'edit' | 'side' | 'wipe'
@@ -88,7 +93,13 @@ function Icon({ name }: { name: 'undo' | 'reset' | 'download' | 'plus' }) {
   )
 }
 
-function App() {
+type AppProps = {
+  role: Role
+  onSignOut: () => void
+}
+
+function App({ role, onSignOut }: AppProps) {
+  const [assistantOpen, setAssistantOpen] = useState(false)
   const [model, setModel] = useState<ReconstructResult | null>(null)
   const [regions, setRegions] = useState<NoseRegions | null>(null)
   const [regionsError, setRegionsError] = useState('')
@@ -282,8 +293,9 @@ function App() {
             <button type="button" className={workspaceMode === 'wipe' ? 'is-active' : ''} onClick={() => setWorkspaceMode('wipe')}>Perde</button>
           </nav>
         )}
-        {model && (
-          <div className="header-actions">
+        <div className="header-actions">
+          {model && (
+            <>
             <div className="workspace-summary">
               <span className="ready-dot" />
               <span className="model-id">Model hazır · <span className="num">{formatNumber(model.elapsed_ms)} ms</span></span>
@@ -301,13 +313,44 @@ function App() {
               <Icon name="plus" />
               Yeni model
             </button>
+            </>
+          )}
+          <div className="session-actions">
+            <span className="role-chip">{ROLE_LABEL[role]}</span>
+            <button
+              type="button"
+              className={`session-button${assistantOpen ? ' is-active' : ''}`}
+              aria-expanded={assistantOpen}
+              onClick={() => setAssistantOpen((open) => !open)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L13.8 9.2 L20 11 L13.8 12.8 L12 19 L10.2 12.8 L4 11 L10.2 9.2 Z" /></svg>
+              Asistan
+            </button>
+            <button
+              type="button"
+              className="session-button"
+              onClick={() => {
+                if (history.length > 0 && !window.confirm('Çıkış yapılırsa bu oturumdaki düzenlemeler temizlenecek. Devam edilsin mi?')) return
+                onSignOut()
+              }}
+            >
+              Çıkış
+            </button>
           </div>
-        )}
+        </div>
       </header>
+      <AssistantPanel open={assistantOpen} role={role} onClose={() => setAssistantOpen(false)} />
 
       <main className="app-main">
         {!model ? (
-          <UploadScreen onModelReady={onModelReady} />
+          role === 'patient' ? (
+            <div className="upload-with-notice">
+              <PatientNotice />
+              <UploadScreen onModelReady={onModelReady} />
+            </div>
+          ) : (
+            <UploadScreen onModelReady={onModelReady} />
+          )
         ) : (
           <section className={`workspace mode-${workspaceMode}`}>
             {/* Çerçevesiz sahne: model sıcak degrade zeminde, kontroller üstünde yüzer */}
