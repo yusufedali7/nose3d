@@ -1,11 +1,10 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { DEMO_CASES, parseCases } from './demoCases'
+import casesJson from '../../public/cases.json'
 
 describe('cases.json', () => {
   it('public/cases.json yedek listeyle aynı ve hepsi geçerli', () => {
-    const raw = JSON.parse(readFileSync(new URL('../../public/cases.json', import.meta.url), 'utf8'))
-    expect(parseCases(raw)).toEqual(DEMO_CASES)
+    expect(parseCases(casesJson)).toEqual(DEMO_CASES)
   })
 
   it('bilinmeyen araç, sayı olmayan değer ve eksik alan atılır', () => {
