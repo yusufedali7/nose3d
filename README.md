@@ -15,14 +15,18 @@ Fotoğraftan 3D burun simülasyonu — Marmara Bölgesi Yapay Zekâ Hackathonu (
 
 **Hazır modeller + kişi başına optimizasyon, model eğitimi yok.**
 
-İşlem hattı (kişi başına, RTX 5060 Ti'da ~6 s: fit ~1.6 s, doku + dolgu ~3.4 s):
+İşlem hattı (kişi başına, RTX 5060 Ti'da ~9 s: fit ~1.6 s, yoğun fit ~4 s, doku + dolgu ~3.4 s):
 1. **MediaPipe Face Landmarker**: her fotoğrafta 478 yüz noktası; FLAME'e karşılık gelen 105 nokta kullanılır.
 2. **Çok açılı FLAME fit'i** (FLAME 2023 Open): tüm görünümlerde poz + odak + şekil (100 bileşen) birlikte optimize edilir.
    `ava256` ön ayarı (zayıf şekil önceli, burun noktalarına ×8 ağırlık) ve **landmark düzeltmesi** (MediaPipe noktası ile
    FLAME noktası arasındaki sistematik kayma; 40 nokta, Ava256 ortalaması).
-3. **Burun kanat genişliği +1 mm**: fit kanatları sistematik olarak dar çıkarıyor (sabit, en küçük yardımcı değer).
-4. **Doku**: fotoğraflardan UV dokusu (ön, ±45°) + görülmeyen bölge dolgusu (ayna, saç/boyun/kulak rengi; görülen piksel değişmez).
-5. **GLB** + burun bölgeleri (`nose_regions.json`) → tarayıcıda mm/derece araçları.
+3. **Yoğun fit** (RealDenseFace ViT-S, hazır ağırlıklar, yalnızca çıkarım): ağ her fotoğrafta FLAME'in 5023 noktasının
+   görüntüdeki yerini tahmin eder; şekil, 2. adımın kameralarından başlayarak tüm görünümlerde birlikte bu noktalara
+   optimize edilir. Sonuç şüpheliyse (|β| > 12 ya da ortalama hata yüz genişliğinin %4'ünden büyük) 2. adımın fit'i kalır.
+   `NOSE3D_DENSE=0` ile kapanır.
+4. **Burun kanat genişliği +1 mm**: fit kanatları sistematik olarak dar çıkarıyor (sabit, en küçük yardımcı değer).
+5. **Doku**: fotoğraflardan UV dokusu (ön, ±45°) + görülmeyen bölge dolgusu (ayna, saç/boyun/kulak rengi; görülen piksel değişmez).
+6. **GLB** + burun bölgeleri (`nose_regions.json`) → tarayıcıda mm/derece araçları.
 
 Video (bonus): videodan en fazla 6 kare seçilir ve **fit'e** düşük ağırlıkla (0.25) girer; doku yalnızca fotoğraflardan gelir.
 
@@ -34,12 +38,17 @@ Ortalama yüzey hatası, hizalama sonrası (mm, düşük daha iyi):
 |---|---|---|
 | Eski ayar (`legacy`, 16 denek) | 4.91 | 3.79 |
 | `ava256` ön ayarı (36 denek) | 3.81 | 3.62 |
-| + landmark düzeltmesi (36 denek, 6 katlı çapraz doğrulama) | **3.45** | **3.36** |
+| + landmark düzeltmesi (36 denek, 6 katlı çapraz doğrulama) | 3.45 | 3.36 |
+| Tam işlem hattı, yoğun fit kapalı (RealDenseFace'in 13 doğrulama deneği) | 3.44 | 3.21 |
+| Tam işlem hattı, **yoğun fit açık** (aynı 13 denek) | **2.30** | **2.73** |
 
 Ön ayar 16 denekte 5 katlı çapraz doğrulamayla seçildi; landmark düzeltmesi 36 denekte 6 katlı çapraz doğrulamayla
 ölçüldü (düzeltme yalnızca eğitim katlarından hesaplanır). Düzeltmeyle kötüleşen: 3/36 denek, hiçbiri > 0.3 mm.
+Yoğun fit yalnızca RealDenseFace'in **doğrulama** deneklerinde ölçüldü (ağ eğitim deneklerini gördü, onlar sayılmaz):
+> 0.3 mm kötüleşen 0/13, iyileşen 10/13, yedeğe düşen 0/13. Kanat genişliği hatası |3.0| → |1.9| mm, uzunluk |2.4| → |1.5| mm.
+Gönüllülerimizde ve London Set'te kişi başına süre ~5.5 → ~9 s; render'larda tuhaf burun yok.
 
-**Hâlâ zayıf:** burun ucu çıkıklığı ve sırt kemeri ortalama buruna yakın kalıyor (uç çıkıklığında fit hatası ≈ gerçek
+**Hâlâ zayıf:** burun ucu çıkıklığı ve sırt kemeri yoğun fit'le de ortalama buruna yakın kalıyor (uç çıkıklığında fit hatası ≈ gerçek
 değerin ortalamadan farkı: kişiye özgü kısım geri kazanılmıyor). Kanat genişliği ve burun uzunluğu kısmen kişiye özgü.
 
 ### Denenip bırakılanlar (hepsi ölçüldü, hepsi burun hatasını artırdı)
@@ -86,8 +95,13 @@ backend/.venv/Scripts/python scripts/run_test_set.py <gizli_set_klasörü> --per
 | Veri | Kaynak ve lisans | Nerede | Araç |
 |---|---|---|---|
 | Face Research Lab London Set | DeBruine & Jones (2017), figshare doi:10.6084/m9.figshare.5047666. Figshare kaydında lisans alanı boş. Katılımcılar fotoğraflarının laboratuvar/web çalışmalarında ve araştırmayı göstermek için kullanılmasına onay verdi. Kaynak gösterilerek, yalnızca test amaçlı kullanılır. | `data/london/` | `backend/tools/london_prepare.py`, `london_sheets.py` |
-| RealDenseFace-Ava256 | CC BY-NC 4.0, değerlendirme/kalibrasyon; ürüne yalnızca 40 ortalama landmark ofseti girer (aşağıya bakın) — ticari olmayan | `data/benchmark/ava256/` | `backend/tools/benchmark_nose.py`, `backend/tools/experiments/lmk_corr/` |
+| RealDenseFace-Ava256 | CC BY-NC 4.0, değerlendirme/kalibrasyon; ürüne 40 ortalama landmark ofseti girer (aşağıya bakın) ve yoğun fit ağı bu veriyle eğitilmiş — ticari olmayan | `data/benchmark/ava256/` | `backend/tools/benchmark_nose.py`, `backend/tools/experiments/lmk_corr/` |
 
 Landmark correction: 40 averaged landmark offsets derived from Ava256 (CC BY-NC 4.0) — non-commercial; can be switched off with NOSE3D_LMK_CORRECTION=off. CV result: nose 3.81 → 3.45 mm, face 3.62 → 3.36 mm (36 subjects). Dosya: `backend/app/lmk_correction.json`.
 
 Yüz fotoğrafları, üretilen kafalar ve karşılaştırma sayfaları (`debug/`) commit edilmez.
+
+Dense fit (RealDenseFace, `backend/app/dense_fit.py`, `backend/app/rdf/`): code and weights MIT (Li Linzhou), weights trained on
+Ava256 (CC BY-NC 4.0) → treat as non-commercial; the ViT backbone is DINOv3 (Meta, DINOv3 License). Weights are not in the
+repo (`scripts/download_assets.md`). On by default; NOSE3D_DENSE=0 disables it. Validation (13 RealDenseFace validation
+subjects): nose 3.44 → 2.30 mm, 0/13 worse by > 0.3 mm.

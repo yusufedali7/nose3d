@@ -8,7 +8,7 @@ import torch
 from app import dense_fit, fit as fit_mod
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
-pytestmark = pytest.mark.skipif(not (ASSETS / "flame" / "flame2023_Open.pkl").exists(), reason="FLAME varlıkları yok")
+pytestmark = pytest.mark.skipif(not any(ASSETS.rglob("flame2023_Open.pkl")), reason="FLAME varlıkları yok")
 
 
 @pytest.fixture(scope="module")
