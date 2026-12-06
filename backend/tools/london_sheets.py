@@ -5,7 +5,7 @@ Sahibi: A. Girdi: data/london/<id>/ (tools/london_prepare.py) ve run_test_set.py
 - noses_profile.jpg : 20 modelin burnu sağ profilde, gri gölgeli, AYNI metrik ölçekte, nasion hizalı
   (+ tüm silüetlerin üst üste çizimi) → burunlar kişiden kişiye yeterince farklı mı?
 - table.md : MediaPipe yaw (görünüm başına), burun ölçüleri (mm) ve Ava256 gerçek dağılımıyla yayılım karşılaştırması
-Kullanım (backend/ içinden): ../venv/Scripts/python tools/london_sheets.py [--out ../outputs/london]
+Kullanım (backend/ içinden): ../venv/Scripts/python tools/london_sheets.py [--out ../outputs/london] [--debug ../debug/london]
 """
 
 from __future__ import annotations
@@ -82,7 +82,10 @@ def gray_profile(V: np.ndarray, F: np.ndarray, nasion: np.ndarray) -> np.ndarray
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, default=BACKEND.parent / "outputs" / "london")
+    ap.add_argument("--debug", type=Path, help="sayfaların yazılacağı klasör (varsayılan ../debug/london; ör. ../debug/london_dense)")
     a = ap.parse_args()
+    global DEBUG
+    DEBUG = a.debug or DEBUG
     from app.fit import _models
 
     flame, lm = _models(BACKEND / "assets")

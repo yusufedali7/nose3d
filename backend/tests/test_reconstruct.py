@@ -85,6 +85,7 @@ def test_reconstruct_real_path_with_fake_flame(client, monkeypatch):
         return SimpleNamespace(vertices=v, cameras={"front": front_camera()}, steps_ms={}, px_error={})
 
     monkeypatch.setattr(main.fit_mod, "fit_detections", fake_fit_detections, raising=False)
+    monkeypatch.setattr(main.dense_fit, "ENABLED", False)  # sahte FLAME/fit: yoğun fit uygulanamaz (yedek uyarısı bu testin konusu değil)
     # nose_refine / nose_regions hazır değilse STUB olur, hazırsa çalışır; ikisinde de çökme ve HATA yok
 
     r = client.post("/reconstruct", files=files(jpg(gradient_image())))
