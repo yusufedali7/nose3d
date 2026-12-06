@@ -1,21 +1,30 @@
 {
   "version": 1,
-  "about": "GERÇEK vakalar için: bu dosyayı cases.local.json adıyla kopyalayın (git'e girmez). Fotoğrafları frontend/public/cases/<id>/ klasörüne koyun (git'e girmez). Yalnızca onay vermiş kişilerin görüntülerini kullanın. Öncelik: photos → model_id → ortalama örnek kafa.",
+  "about": "GERÇEK vakalar için: bu dosyayı cases.local.json adıyla kopyalayın (git'e girmez). Fotoğrafları frontend/public/cases/<id>/ klasörüne koyun (git'e girmez). Yalnızca onay vermiş kişilerin görüntülerini kullanın. Öncelik: photos → model_id → ortalama örnek kafa. Yapay zekâ ile üretilmiş (gerçek olmayan) kişiler için vakaya \"synthetic\": true ekleyin; galeri onları \"onaylı\" saymaz.",
   "cases": [
     {
       "id": "vaka-01",
       "title": "Kemer alma",
       "summary": "Burun sırtındaki kemer düzeltildi.",
       "sketch": "profile",
-      "changes": { "dorsal_hump": -3, "supratip": -1 },
-      "photos": { "before": "/cases/vaka-01/oncesi.jpg", "after": "/cases/vaka-01/sonrasi.jpg" }
+      "changes": {
+        "dorsal_hump": -3,
+        "supratip": -1
+      },
+      "photos": {
+        "before": "/cases/vaka-01/oncesi.jpg",
+        "after": "/cases/vaka-01/sonrasi.jpg"
+      }
     },
     {
       "id": "vaka-02",
       "title": "Burun ucu kaldırma",
       "summary": "Burun ucu yukarı döndürüldü; 3D modelde öncesi ve sonrası.",
       "sketch": "profile",
-      "changes": { "tip_rotation": 10, "tip_projection": 1 },
+      "changes": {
+        "tip_rotation": 10,
+        "tip_projection": 1
+      },
       "model_id": "20261206-090000-abc123"
     }
   ]
