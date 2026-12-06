@@ -4,6 +4,7 @@
  */
 import { useEffect, useState } from 'react'
 import CaseSketch from './CaseSketch'
+import CaseModel from './CaseModel'
 import { DEMO_CASES, TOOL_INFO, formatCaseValue, loadCases } from './demoCases'
 import type { DemoCase } from './demoCases'
 import './cases.css'
@@ -48,7 +49,7 @@ export default function CaseGallery({ selectedId, onSelect }: CaseGalleryProps) 
           const selected = item.id === selectedId
           return (
             <article key={item.id} className={`case-card${selected ? ' is-selected' : ''}`}>
-              <CaseSketch kind={item.sketch} changes={item.changes} />
+              <CaseModel kind={item.sketch} changes={item.changes} fallback={<CaseSketch kind={item.sketch} changes={item.changes} />} />
               <div className="case-body">
                 <h3>{item.title}</h3>
                 <p>{item.summary}</p>
@@ -67,8 +68,7 @@ export default function CaseGallery({ selectedId, onSelect }: CaseGalleryProps) 
         })}
       </div>
       <p className="case-legend">
-        <span className="case-legend-before" aria-hidden="true" /> öncesi
-        <span className="case-legend-after" aria-hidden="true" /> sonrası · Çizimler temsilîdir, gerçek hasta görüntüsü içermez.
+        Örnekler ortalama bir yüz modelinde, uygulamadaki burun araçlarıyla gösterilir; gerçek hasta görüntüsü içermez.
         Her yüz farklıdır; aynı sonuç garanti edilmez.
       </p>
     </section>
