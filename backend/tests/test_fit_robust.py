@@ -53,7 +53,7 @@ def test_swapped_names_keep_visible_side():
     assert np.array_equal(used[1], visible_mask(flame, -40.0) & used[0])  # sol yanak görünür → o taraf
     assert np.array_equal(used[2], visible_mask(flame, 40.0) & used[0])
 
-    res = fit_detections(flame, dets, rigid_only=True)
+    res = fit_detections(flame, dets, rigid_only=True, lmk_offset=None)  # tam FLAME noktaları: düzeltmesiz
     assert res.cameras["right45"].yaw_deg == pytest.approx(-40, abs=3)
     assert res.cameras["left45"].yaw_deg == pytest.approx(40, abs=3)
     assert max(res.px_error.values()) < 2.0

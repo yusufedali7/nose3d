@@ -40,6 +40,8 @@ backend/.venv/Scripts/python scripts/run_test_set.py <gizli_set_klasörü> --per
 | Veri | Kaynak ve lisans | Nerede | Araç |
 |---|---|---|---|
 | Face Research Lab London Set | DeBruine & Jones (2017), figshare doi:10.6084/m9.figshare.5047666. Figshare kaydında lisans alanı boş. Katılımcılar fotoğraflarının laboratuvar/web çalışmalarında ve araştırmayı göstermek için kullanılmasına onay verdi. Kaynak gösterilerek, yalnızca test amaçlı kullanılır. | `data/london/` | `backend/tools/london_prepare.py`, `london_sheets.py` |
-| RealDenseFace-Ava256 | CC BY-NC 4.0, yalnızca değerlendirme/kalibrasyon | `data/benchmark/ava256/` | `backend/tools/benchmark_nose.py` |
+| RealDenseFace-Ava256 | CC BY-NC 4.0, değerlendirme/kalibrasyon; ürüne yalnızca 40 ortalama landmark ofseti girer (aşağıya bakın) — ticari olmayan | `data/benchmark/ava256/` | `backend/tools/benchmark_nose.py`, `backend/tools/experiments/lmk_corr/` |
+
+Landmark correction: 40 averaged landmark offsets derived from Ava256 (CC BY-NC 4.0) — non-commercial; can be switched off with NOSE3D_LMK_CORRECTION=off. CV result: nose 3.81 → 3.45 mm, face 3.62 → 3.36 mm (36 subjects). Dosya: `backend/app/lmk_correction.json`.
 
 Yüz fotoğrafları, üretilen kafalar ve karşılaştırma sayfaları (`debug/`) commit edilmez.

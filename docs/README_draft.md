@@ -25,6 +25,7 @@
 |---|---|---|
 | FLAME 2023 Open | CC-BY-4.0 | Hayır |
 | MediaPipe Face Landmarker | Apache 2.0 | Hayır |
+| Landmark düzeltmesi (`backend/app/lmk_correction.json`: Ava256'dan 40 ortalama landmark ofseti; `NOSE3D_LMK_CORRECTION=off` ile kapanır) | CC BY-NC 4.0 (RealDenseFace-Ava256) | **Evet — ticari olmayan** |
 | three.js, React, trimesh, FastAPI, OpenCV | MIT / BSD / Apache | Hayır |
 
 ## Mimari
