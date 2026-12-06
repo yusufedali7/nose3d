@@ -12,7 +12,6 @@ import type { ChangeEntry } from './export/exportTools'
 import PatientNotice from './auth/PatientNotice'
 import { ROLE_LABEL } from './auth/role'
 import type { Role } from './auth/role'
-import AssistantPanel from './assistant/AssistantPanel'
 import './auth/auth.css'
 import ChatPanel from './chat/ChatPanel'
 import './workspace.css'
@@ -100,7 +99,6 @@ type AppProps = {
 }
 
 function App({ role, onSignOut }: AppProps) {
-  const [assistantOpen, setAssistantOpen] = useState(false)
   const [model, setModel] = useState<ReconstructResult | null>(null)
   const [regions, setRegions] = useState<NoseRegions | null>(null)
   const [regionsError, setRegionsError] = useState('')
@@ -320,15 +318,6 @@ function App({ role, onSignOut }: AppProps) {
             <span className="role-chip">{ROLE_LABEL[role]}</span>
             <button
               type="button"
-              className={`session-button${assistantOpen ? ' is-active' : ''}`}
-              aria-expanded={assistantOpen}
-              onClick={() => setAssistantOpen((open) => !open)}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L13.8 9.2 L20 11 L13.8 12.8 L12 19 L10.2 12.8 L4 11 L10.2 9.2 Z" /></svg>
-              Asistan
-            </button>
-            <button
-              type="button"
               className="session-button"
               onClick={() => {
                 if (history.length > 0 && !window.confirm('Çıkış yapılırsa bu oturumdaki düzenlemeler temizlenecek. Devam edilsin mi?')) return
@@ -340,7 +329,6 @@ function App({ role, onSignOut }: AppProps) {
           </div>
         </div>
       </header>
-      <AssistantPanel open={assistantOpen} role={role} onClose={() => setAssistantOpen(false)} />
 
       <main className="app-main">
         {!model ? (
