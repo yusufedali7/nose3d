@@ -50,7 +50,7 @@ def export_head(name: str, V32: np.ndarray, faces: np.ndarray) -> dict:
     cases = []
     tools = {t["id"]: t for t in regions["tools"]}
     specs = [(f"{tid}@{side}", {tid: tools[tid][side]}) for tid in CORE_TOOL_IDS for side in ("min", "max")]
-    specs += [("combo3", COMBO), ("deviation@100", {"deviation": 100.0}), ("nose_length@max", {"nose_length": 5.0})]
+    specs += [("combo3", COMBO), ("deviation@100", {"deviation": 100.0}), ("nose_length@max", {"nose_length": tools["nose_length"]["max"]})]
     for cname, edits in specs:
         out = apply_tools(V, regions, edits)
         moved = np.where(np.abs(out - V).max(1) > 0)[0]

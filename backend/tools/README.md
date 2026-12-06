@@ -14,6 +14,7 @@ Sahibi: **A**. Geliştirme/hata ayıklama betikleri (sunucu bunları import etme
 | `render_nose_tools.py` | 12 burun aracının ağırlık haritası + min/önce/max görüntüleri → `debug/tools/<araç>.png`; `--glb <fit kafası>` ile kişide (yalnızca yerel) |
 | `robustness.py` | Sağlamlık turu: kişi klasörleri → `/reconstruct` (kapı: dokulu model, < 10 s, 12 araç, çökme yok) + aynı fonksiyonlarla görünüm başına MediaPipe/fit yaw ve px hata → `debug/robustness/report.md`, `<kişi>_views.jpg` (foto üstte, model altta; sağ90 … sol90), fit overlay'leri. Sunucu çalışıyor olmalı; çıktı yüz içerir, commit edilmez |
 | `benchmark_nose.py` | Gerçek değerli burun benchmark'ı (RealDenseFace-Ava256 doğrulama, CC BY-NC, yalnızca değerlendirme): `prepare` 6 denek × 1 nötr kare × 0°/±45° görüntü + kayıtlı FLAME vertex'leri → `data/benchmark/` (tar'lar silinir); `run --variants baseline placement tri` → yüz/burun mm, yerleşim ofseti, uzunluk/kanat/çıkıklık/kemer farkı, kapı (ortalama iyileşir, hiçbir denek > 0.5 mm kötüleşmez). Ek bağımlılık: `huggingface_hub`, `pyarrow` (yalnızca bu araç) |
+| `nose_range_sweep.py` | Araç aralığı taraması: ortalama + fit kafalarında (`--glb-dir outputs/<koşu>`) uç değerde gerilme < %30, ters üçgen yok, yeni öz-kesişim yok → araç başına en geniş aralık |
 | `export_nose_golden.py` | TS burun aracı portu için altın veri → `frontend/src/lib/__fixtures__/noseTools.golden.json` (ortalama + rastgele β kafası; gönüllü verisi yok) |
 | `experiments/` | A: fit ayarı, video ve burun denemelerinin betikleri; durum ve sonuç `experiments/README.md` içinde |
 
