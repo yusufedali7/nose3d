@@ -271,3 +271,10 @@ def test_pick_video_frames_narrow_yaw_uses_extreme_and_skips_missing_side():
     got = rts.pick_video_frames(cands, ["front", "right45", "left45"])
     assert cands[got["front"]][0] == 0.0 and cands[got["right45"]][0] == 11.0
     assert "left45" not in got  # −8° altı kare yok → uydurulmaz
+
+
+def test_pick_video_frames_front_prefers_level_head():
+    # (yaw, keskinlik, genişlik, pitch): 0° ama 16° aşağı bakan kare yerine 4° yaw, düz bakan kare
+    cands = [(0.0, 10, 200, 16.0), (4.0, 10, 200, 2.0), (35.0, 10, 200, 3.0), (-35.0, 10, 200, 3.0)]
+    got = rts.pick_video_frames(cands, ["front", "right45", "left45"])
+    assert got["front"] == 1

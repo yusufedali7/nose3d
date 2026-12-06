@@ -253,18 +253,20 @@ def resolve_views(files: list[Path], yaw_of=None) -> tuple[dict[str, Path], list
     return mapping, notes
 
 
-def pick_video_frames(cands: list[tuple[float, float, float]], missing: list[str]) -> dict[str, int]:
-    """Video kare adaylarından (yaw, yüz keskinliği, yüz genişliği px) eksik görünümlere kare seçer → {görünüm: aday sırası}.
+def pick_video_frames(cands: list[tuple], missing: list[str]) -> dict[str, int]:
+    """Video kare adaylarından (yaw, yüz keskinliği, yüz genişliği px[, pitch]) eksik görünümlere kare seçer → {görünüm: aday sırası}.
 
     Elenir: keskinliği medyanın %60'ından düşük ya da yüz genişliği 80 px'ten küçük kareler. Ön = en cepheden;
-    sağ/sol 45° = ±35°'ye en yakın (±20° içinde), yoksa o yöndeki en uç kare (en az 8°). Aynı kare iki kez kullanılmaz."""
+    sağ/sol 45° = ±35°'ye en yakın (±20° içinde), yoksa o yöndeki en uç kare (en az 8°). Aynı kare iki kez kullanılmaz.
+    pitch verilirse ön karede başı eğik (aşağı/yukarı bakan) kareler cezalandırılır: |yaw| + 0.7·|pitch|."""
     if not cands:
         return {}
     med = sorted(c[1] for c in cands)[len(cands) // 2]
     ok = [i for i, c in enumerate(cands) if c[1] >= 0.6 * med and c[2] >= 80] or list(range(len(cands)))
     out: dict[str, int] = {}
     if "front" in missing:
-        out["front"] = min(ok, key=lambda i: (abs(cands[i][0]), -cands[i][1]))
+        pitch = lambda i: abs(cands[i][3]) if len(cands[i]) > 3 else 0.0  # noqa: E731
+        out["front"] = min(ok, key=lambda i: (abs(cands[i][0]) + 0.7 * pitch(i), -cands[i][1]))
     for view, sign in (("right45", 1.0), ("left45", -1.0)):
         if view not in missing:
             continue
@@ -301,7 +303,8 @@ def fill_from_video(mapping: dict[str, Path], workdir: Path, yaw_of: "MediaPipeY
         if out is None or out[1] is None:
             continue
         lm = out[0]
-        cands.append((float(_euler_from_matrix(out[1])[0]), float(VF._face_sharpness(rgb, lm[:, :2])), float(np.ptp(lm[:, 0]))))
+        yaw, pitch, _ = _euler_from_matrix(out[1])
+        cands.append((float(yaw), float(VF._face_sharpness(rgb, lm[:, :2])), float(np.ptp(lm[:, 0])), float(pitch)))
         imgs.append(rgb)
     chosen = pick_video_frames(cands, missing)
     workdir.mkdir(parents=True, exist_ok=True)
@@ -310,7 +313,7 @@ def fill_from_video(mapping: dict[str, Path], workdir: Path, yaw_of: "MediaPipeY
         path = workdir / f"{view}.jpg"
         cv2.imwrite(str(path), cv2.cvtColor(imgs[i], cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 95])
         mapping[view] = path
-        notes.append(f"{VIEW_TR[view]} videodan alındı (yaw {cands[i][0]:+.0f}°)")
+        notes.append(f"{VIEW_TR[view]} videodan alındı (yaw {cands[i][0]:+.0f}°, pitch {cands[i][3]:+.0f}°)")
     for v in missing:
         if v not in chosen:
             notes.append(f"UYARI: videoda {VIEW_TR[v]} için uygun kare bulunamadı")
