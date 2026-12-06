@@ -61,7 +61,7 @@
 .case-card {
   display: grid;
   min-width: 0;
-  grid-template-columns: 120px minmax(0, 1fr);
+  grid-template-columns: clamp(100px, 40%, 180px) minmax(0, 1fr);
   grid-template-rows: 1fr auto;
   gap: 14px 16px;
   padding: 16px;
@@ -80,8 +80,9 @@
 
 .case-card .case-sketch {
   align-self: start;
-  width: 120px;
-  height: 140px;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 17 / 20;
 }
 
 .case-card .case-select {
@@ -326,8 +327,9 @@
 .case-card .case-model {
   position: relative;
   align-self: start;
-  width: 120px;
-  height: 150px;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 17 / 20;
   border-radius: var(--radius);
   background: rgb(255 255 255 / 45%);
   overflow: hidden;
