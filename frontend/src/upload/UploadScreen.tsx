@@ -589,8 +589,8 @@ export default function UploadScreen({ onModelReady }: UploadScreenProps) {
     <div className="upload-screen">
       <div className="upload-intro">
         <span className="upload-eyebrow">3D burun simülasyonu</span>
-        <h1>Üç fotoğraf,<br />kişiye özel burun.</h1>
-        <p>Ön ve iki çapraz fotoğraftan dokulu 3D yüz modeli oluşturun; burun değişikliklerini milimetre ve derece olarak görün.</p>
+        <h1>Fotoğraflarınızdan,<br />kişiye özel burun.</h1>
+        <p>Ön ve çapraz fotoğraflarınızdan dokulu 3D yüz modeli oluşturun; isterseniz profil ve video da ekleyin. Burun değişikliklerini milimetre ve derece olarak görün.</p>
       </div>
       {MOCK_MODE && (
         <div className="mock-check-controls">
@@ -659,7 +659,6 @@ export default function UploadScreen({ onModelReady }: UploadScreenProps) {
           {isWorking ? 'Lütfen bekleyin…' : 'Modeli oluştur'}
         </button>
         <ul className="upload-facts" aria-label="Özellikler">
-          <li><strong>3 fotoğraf</strong><span>ön ve iki çapraz</span></li>
           <li><strong>mm ve derece</strong><span>modelden ölçülen değerler</span></li>
           <li><strong>Öncesi · Sonrası</strong><span>yan yana ve perde</span></li>
         </ul>

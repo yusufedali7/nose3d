@@ -10,10 +10,10 @@
   overflow: auto;
 }
 
+/* Form ve kartlar sıkışmaz; yer yetmezse ekran kayar (sıkışınca düğme kartlara biniyordu) */
 .upload-screen > form {
   display: flex;
-  min-height: 0;
-  flex: 1;
+  flex: 1 0 auto;
   flex-direction: column;
 }
 
@@ -55,7 +55,7 @@
 
 .upload-grid {
   display: grid;
-  min-height: 0;
+  flex: 0 0 auto;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 14px;
 }
@@ -264,11 +264,9 @@
   background: var(--accent-strong);
 }
 
-/* Alt eylem şeridi: oluştur düğmesi ekranın altında hep görünür */
+/* Oluştur düğmesi kartların altında, akış içinde (sticky kartların üstüne biniyordu) */
 .submit-button {
-  position: sticky;
-  bottom: 16px;
-  z-index: 3;
+  flex: 0 0 auto;
   align-self: center;
   min-width: 260px;
   min-height: 56px;
@@ -458,7 +456,7 @@
 }
 
 @media (max-width: 820px) {
-  /* Sayfa kayar; düğme ekranın altına yapışır */
+  /* Dar ekranda sayfanın tamamı kayar */
   .upload-screen {
     height: auto;
     overflow: visible;

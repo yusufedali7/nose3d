@@ -1,0 +1,323 @@
+/* Önceki vakalar galerisi (hasta yükleme ekranının altında) + düzenleme ekranındaki referans kartı */
+.case-gallery {
+  width: min(1440px, 100%);
+  margin: 8px auto 0;
+  padding: 28px 28px 36px;
+  border-top: 1px solid var(--rule-strong);
+}
+
+.case-gallery-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 22px;
+  text-align: center;
+}
+
+.case-gallery-tag {
+  padding: 4px 12px;
+  border-radius: 999px;
+  color: var(--accent-strong);
+  background: var(--lime-soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.case-gallery-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(28px, 3vw, 40px);
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.case-gallery-head p {
+  max-width: 600px;
+  margin: 0;
+  color: var(--pencil);
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+
+.case-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 1000px) {
+  .case-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .case-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.case-card {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 120px minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  gap: 14px 16px;
+  padding: 16px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  background: var(--glass);
+  box-shadow: var(--shadow);
+  backdrop-filter: var(--blur);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.case-card.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow);
+}
+
+.case-card .case-sketch {
+  align-self: start;
+  width: 120px;
+  height: 140px;
+}
+
+.case-card .case-select {
+  grid-column: 1 / -1;
+}
+
+.case-sketch {
+  flex: 0 0 auto;
+  border-radius: var(--radius);
+  background: rgb(255 255 255 / 45%);
+}
+
+.case-sketch path,
+.case-sketch ellipse {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.case-before {
+  stroke: var(--pencil);
+  stroke-width: 1.4;
+  stroke-dasharray: 3 3;
+  opacity: 0.75;
+}
+
+.case-after {
+  stroke: var(--accent);
+  stroke-width: 2.2;
+}
+
+.case-face,
+.case-eye-line {
+  stroke: var(--rule-strong);
+  stroke-width: 1.2;
+}
+
+.case-eye {
+  fill: var(--pencil);
+}
+
+.case-body h3 {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 400;
+}
+
+.case-body > p {
+  margin: 0 0 10px;
+  color: var(--pencil);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.case-changes {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.case-changes li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.case-changes .num {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.case-select {
+  min-height: 44px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  color: var(--ink);
+  background: var(--paper);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.case-select:hover {
+  background: var(--paper-hover);
+}
+
+.case-select.is-selected {
+  border-color: var(--accent);
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.case-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 18px 0 0;
+  color: var(--pencil);
+  font-size: 12px;
+  text-align: center;
+}
+
+.case-legend-before,
+.case-legend-after {
+  display: inline-block;
+  width: 22px;
+  height: 0;
+  margin-left: 6px;
+  border-top: 2px dashed var(--pencil);
+}
+
+.case-legend-after {
+  border-top: 2.5px solid var(--accent);
+}
+
+/* ---------- Referans kartı: sahnenin sol üstünde, şekil etiketinin altında ---------- */
+.reference-card {
+  position: absolute;
+  z-index: 4;
+  top: 56px;
+  left: var(--edge);
+  display: flex;
+  width: 260px;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background: var(--glass-strong);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  backdrop-filter: var(--blur);
+}
+
+.mode-side .reference-card,
+.mode-wipe .reference-card {
+  display: none;
+}
+
+.reference-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.reference-tag {
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.reference-clear {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--pencil);
+  background: transparent;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.reference-clear:hover {
+  color: var(--ink);
+  background: var(--paper-hover);
+}
+
+.reference-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.reference-main .case-sketch {
+  width: 60px;
+  height: 70px;
+}
+
+.reference-main > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.reference-main strong {
+  display: block;
+  margin-bottom: 4px;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 400;
+}
+
+.reference-main .case-changes {
+  font-size: 12px;
+}
+
+.reference-apply {
+  min-height: 40px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--on-accent);
+  background: var(--accent);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.reference-apply:not(:disabled):hover {
+  background: var(--accent-strong);
+}
+
+.reference-apply:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+@media (max-width: 820px) {
+  .case-gallery {
+    padding: 22px 12px 28px;
+  }
+
+  .reference-card {
+    top: auto;
+    bottom: 12px;
+    width: min(260px, calc(100% - 24px));
+  }
+}
