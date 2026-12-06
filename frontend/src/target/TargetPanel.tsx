@@ -212,6 +212,7 @@ export default function TargetPanel({
     <aside className="target-drawer" role="dialog" aria-label="Hedefe benzet">
       <header className="target-head">
         <strong>Hedefe benzet</strong>
+        <span className="target-badge target-badge-exp">Deneysel</span>
         <span className="target-badge">Taslak</span>
         <button type="button" className="target-close" onClick={close} aria-label="Kapat">×</button>
       </header>

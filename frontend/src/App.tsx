@@ -525,7 +525,7 @@ function App({ role, onSignOut }: AppProps) {
                 aria-describedby={TARGET_ENABLED ? undefined : 'target-disabled-reason'}
                 onClick={() => setTargetOpen(targetOpen ? null : PHOTO_ENABLED ? 'photo' : 'reference')}
               >
-                Hedefe benzet
+                Hedefe benzet <span className="target-badge target-badge-exp">Deneysel</span>
                 <small>{!TARGET_ENABLED ? 'Kapalı' : PHOTO_ENABLED ? 'Örnek fotoğrafa veya referans aralıklarına göre taslak' : 'Referans aralıklarına göre taslak'}</small>
               </button>
               {!TARGET_ENABLED && <span id="target-disabled-reason" className="sr-only">{TARGET_DISABLED_REASON}</span>}
