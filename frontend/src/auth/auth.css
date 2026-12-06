@@ -226,16 +226,23 @@
 }
 
 /* ---------- Hasta yükleme ekranı: üstte tek satırlık test uyarısı ---------- */
+/* Hasta ekranı bir bütün olarak kayar: üstte yükleme, aşağıda önceki vakalar galerisi */
 .upload-with-notice {
   display: flex;
   height: 100%;
   min-height: 0;
   flex-direction: column;
+  overflow-y: auto;
 }
 
 .upload-with-notice > .upload-screen {
   height: auto;
-  flex: 1;
+  flex: 0 0 auto;
+  overflow: visible;
+}
+
+.upload-with-notice > .case-gallery {
+  flex: 0 0 auto;
 }
 
 .patient-notice {

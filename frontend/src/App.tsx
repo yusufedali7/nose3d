@@ -14,6 +14,8 @@ import { ROLE_LABEL } from './auth/role'
 import type { Role } from './auth/role'
 import './auth/auth.css'
 import ChatPanel from './chat/ChatPanel'
+import CaseGallery, { ReferenceCard } from './cases/CaseGallery'
+import type { DemoCase } from './cases/demoCases'
 import './workspace.css'
 
 type WorkspaceMode = 'edit' | 'side' | 'wipe'
@@ -113,6 +115,7 @@ function App({ role, onSignOut }: AppProps) {
   const [viewerIssue, setViewerIssue] = useState('')
   const [exportMessage, setExportMessage] = useState('')
   const [regionsLoading, setRegionsLoading] = useState(false)
+  const [referenceCase, setReferenceCase] = useState<DemoCase | null>(null)
   const viewerRef = useRef<ViewerHandle | null>(null)
   const workspaceStartedAt = useRef(0)
 
@@ -221,6 +224,34 @@ function App({ role, onSignOut }: AppProps) {
     }
     setToolValues(defaultValues)
     setExportMessage('')
+  }
+
+  /** Seçilen referans vakanın değerlerini modele uygular (araç sınırına kısıtlar; geri alınabilir). */
+  function applyReference() {
+    if (!referenceCase || !regions) return
+    const next = { ...toolValues }
+    let clamped = false
+    let applied = 0
+    for (const tool of regions.tools) {
+      const target = referenceCase.changes[tool.id]
+      if (target === undefined) continue
+      const value = Math.min(tool.max, Math.max(tool.min, target))
+      if (value !== target) clamped = true
+      if (next[tool.id] !== value) {
+        next[tool.id] = value
+        addHistory(tool.id, value)
+      }
+      applied += 1
+    }
+    if (applied === 0) {
+      setExportMessage('Referanstaki araçlar bu modelde bulunamadı.')
+      return
+    }
+    setUndoStack((stack) => [...stack, toolValues])
+    setToolValues(next)
+    setExportMessage(clamped
+      ? `“${referenceCase.title}” uygulandı; bazı değerler bu modelin sınırına göre kısıtlandı.`
+      : `“${referenceCase.title}” uygulandı. Geri al ile eski hâline dönebilirsiniz.`)
   }
 
   function startNewModel() {
@@ -336,6 +367,7 @@ function App({ role, onSignOut }: AppProps) {
             <div className="upload-with-notice">
               <PatientNotice />
               <UploadScreen onModelReady={onModelReady} />
+              <CaseGallery selectedId={referenceCase?.id ?? null} onSelect={setReferenceCase} />
             </div>
           ) : (
             <UploadScreen onModelReady={onModelReady} />
@@ -382,6 +414,14 @@ function App({ role, onSignOut }: AppProps) {
                     <span key={tool.id}>{tool.label_tr} <span className="num">{formatToolValue(tool, toolValues[tool.id])}</span></span>
                   ))}
                 </div>
+              )}
+              {role === 'patient' && referenceCase && (
+                <ReferenceCard
+                  item={referenceCase}
+                  canApply={Boolean(regions) && canEdit && !MOCK_MODE}
+                  onApply={applyReference}
+                  onClear={() => setReferenceCase(null)}
+                />
               )}
               {MOCK_MODE && <span className="mock-preview-note">Mock mod · örnek şekil kullanılıyor</span>}
             </div>
