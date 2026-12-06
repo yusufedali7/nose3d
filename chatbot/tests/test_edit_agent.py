@@ -294,3 +294,21 @@ def test_llm_tool_call_anthropic(monkeypatch):
 
 def _json(obj) -> str:
     return json.dumps(obj, ensure_ascii=False)
+
+
+@pytest.mark.parametrize("msg,mode", [
+    ("standartlara uydur", "reference"), ("referans aralığına getir", "reference"),
+    ("ölçüleri referans aralığına göre ayarla", "reference"),
+    ("fotoğraftaki gibi yap", "photo"), ("burnumu bu fotoğrafa benzet", "photo"), ("örnek fotoğraf yükleyeceğim", "photo"),
+])
+def test_open_target_action(mock_settings, msg, mode):
+    r = edit_agent.handle(msg, ctx(), mock_settings)
+    assert r.actions == [{"type": "open_target", "mode": mode}]
+    assert not any(a["type"] == "set_tool" for a in r.actions)
+
+
+def test_open_target_needs_model_and_refusal_stays(mock_settings):
+    assert edit_agent.handle("fotoğraftaki gibi yap", None, mock_settings).actions == []
+    r = edit_agent.handle("bana en uygun burnu yap", ctx(), mock_settings)
+    assert r.refused and r.actions == []
+    assert edit_agent.handle("fotoğrafı nasıl çekmeliyim", ctx(), mock_settings) is None

@@ -51,6 +51,7 @@ Yanıt:
 | Tip | Alanlar | Frontend ne yapar |
 | --- | --- | --- |
 | `focus_tool` | `tool`, `view` | Kamerayı `view` görünümüne çevirir |
+| `open_target` | `mode` (`photo` \| `reference`) | "Hedefe benzet" panelini ilgili sekmeyle açar; değer hesaplamaz/uygulamaz |
 | `set_tool` (v2) | `tool`, `value`, `previous`, `requested`, `clamped` | `changeTool(tool, value)` (geri alma + geçmiş aynı yoldan) |
 | `undo` (v2) | — | `undoChange()` |
 | `reset` (v2) | — | `resetTools()` |

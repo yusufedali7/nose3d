@@ -20,6 +20,7 @@ interface ChatAction {
   type: string
   tool?: string
   view?: string
+  mode?: string
   value?: number
   previous?: number
   requested?: number
@@ -51,6 +52,7 @@ interface ChatPanelProps {
   onSetTool?: (toolId: string, value: number) => void
   onUndo?: () => void
   onReset?: () => void
+  onOpenTarget?: (mode: 'photo' | 'reference') => void
 }
 
 const STARTERS_NO_MODEL = ['Burun estetiği nasıl bir ameliyat?', 'Fotoğrafı nasıl çekmeliyim?', 'Şişlik ne zaman iner?']
@@ -82,7 +84,7 @@ function newSession() {
 }
 
 export default function ChatPanel({
-  regions, values, modelId, canEdit = false, onFocusView, onSetTool, onUndo, onReset,
+  regions, values, modelId, canEdit = false, onFocusView, onSetTool, onUndo, onReset, onOpenTarget,
 }: ChatPanelProps) {
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState<Message[]>([])
@@ -171,6 +173,14 @@ export default function ChatPanel({
       let content = data.answer
       if (editActions.length > 0 && !canEdit) {
         content += '\n\nBu değişiklik uygulanmadı: düzenleme şu anda kullanılamıyor (model düzenlemeye hazır değil veya örnek modda).'
+      }
+      // open_target: yalnızca "Hedefe benzet" panelini açar; değerleri hesaplamaz/uygulamaz.
+      // Özellik kapalıysa (taslak) panel açılmaz, kullanıcıya bunu söyleriz.
+      const openTarget = actions.find((a) => a.type === 'open_target')
+      if (openTarget && (openTarget.mode === 'photo' || openTarget.mode === 'reference')) {
+        if (onOpenTarget) onOpenTarget(openTarget.mode)
+        else content = '"Hedefe benzet" şu anda taslak aşamasında ve henüz kullanılamıyor. Belirli bir değişikliği '
+          + 'görmek isterseniz "kemeri 2 mm azalt" gibi yazabilirsiniz.'
       }
       setMessages((m) => [...m, {
         role: 'assistant',

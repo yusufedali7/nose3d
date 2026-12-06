@@ -662,6 +662,29 @@ def apply_ops(ops: list[Op], specs: dict[str, ToolSpec], via: str = "rule") -> E
     return EditResult("\n".join(lines) or NOT_UNDERSTOOD, actions, via=via)
 
 
+# "Hedefe benzet" paneli: kullanıcının SEÇTİĞİ hedefe (örnek fotoğraf / referans aralığı) benzetme taslağı.
+# Sistem hedef seçmez; "bana en uygun burnu yap" reddi bundan ÖNCE çalışır.
+_TARGET_REFERENCE = re.compile(r"standart\w*|referans\w* aralig\w*|referans\w* (?:gore|uydur|getir)|"
+                               r"(?:olcu|aralig)\w* (?:uydur|getir|sok)\w*")
+_TARGET_PHOTO = re.compile(r"(?:fotograf|foto|resim)\w* (?:gibi|benzet\w*|gore)|ornek (?:fotograf|resim|foto)\w*|"
+                           r"(?<![a-z])benzet(?:in|ir misin|sene)?(?![a-z])")
+TARGET_TEXT = {
+    "reference": ("\"Hedefe benzet\" panelini Referans aralıkları sekmesiyle açtım. Kadın/erkek ön ayarını seçip taslak "
+                  "hesaplayın; önizleyip onaylarsanız uygulanır. Değerleri ben hesaplamıyorum. Aralıklar hekim onayı "
+                  "bekleyen taslaktır; kararı hekiminizle verin."),
+    "photo": ("\"Hedefe benzet\" panelini Örnek fotoğraf sekmesiyle açtım. Fotoğrafı yükleyip taslak hesaplayın; "
+              "önizleyip onaylarsanız uygulanır. Yalnızca burun oranları kullanılır, fotoğraf saklanmaz. Kararı hekiminizle verin."),
+}
+
+
+def target_intent(s: str) -> str | None:
+    if _TARGET_REFERENCE.search(s):
+        return "reference"
+    if _TARGET_PHOTO.search(s):
+        return "photo"
+    return None
+
+
 def _llm_available(settings: Settings) -> bool:
     return settings.provider != "mock" and (bool(settings.api_key) or settings.provider == "ollama")
 
@@ -671,6 +694,11 @@ def handle(message: str, model_context: dict | None, settings: Settings) -> Edit
     s = fold(message)
     if is_recommendation(s):
         return EditResult(REFUSAL, [], refused=True)
+    target_mode = target_intent(s)
+    if target_mode:  # yalnızca paneli açar; değerleri agent hesaplamaz/uygulamaz
+        if not parse_specs(model_context):
+            return EditResult(NO_MODEL, [])
+        return EditResult(TARGET_TEXT[target_mode], [{"type": "open_target", "mode": target_mode}])
     edit_like, ops = rule_parse(s)
     if not edit_like:
         return None

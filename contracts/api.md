@@ -74,6 +74,43 @@ curl -F front=@front.jpg -F right45=@right45.jpg -F left45=@left45.jpg -F video=
 
 Statik dosyalar: `head.glb`, `nose_regions.json`, `debug/*.png`. Kaynak klasör: `backend/outputs/<model_id>/`.
 
+## `POST /target` — Hedefe benzet (TASLAK)
+
+Araç değerleri **taslağı** döner; sunucu hiçbir şey uygulamaz ve saklamaz. Özellik bayrağı `NOSE3D_TARGET_ENABLED=0` → 404.
+Ayrıntı ve ölçüm tanımları: `docs/target_match.md`.
+
+`multipart/form-data`:
+
+| Alan | Tip | Not |
+| --- | --- | --- |
+| `model_id` | string | `/reconstruct` çıktısı |
+| `mode` | `photo` \| `reference` | |
+| `strength` | 0–1 (varsayılan 0.7) | yalnızca `photo`: hedef = mevcut + s·(referans − mevcut) |
+| `preset` | `female` \| `male` | yalnızca `reference` |
+| `current_values` | JSON nesnesi | o anki araç değerleri `{id: değer}` |
+| `consent` | `true` | `photo` için zorunlu ("fotoğrafı kullanma hakkım var") |
+| `profile`, `front` | dosya | `photo` için en az biri; **yalnızca bellekte işlenir**, diske yazılmaz, loglanmaz |
+
+Yanıt:
+
+```json
+{
+  "tools": { "dorsal_hump": -1.8, "tip_rotation": 4.0, "...": 0 },
+  "changed": { "dorsal_hump": { "from": 0, "to": -1.8 } },
+  "metrics": [{ "id": "nasolabial_angle", "label": "…", "unit": "deg", "before": 92.1, "after": 99.4,
+                "target": 100.0, "range": [95, 110], "reachable": true, "used": true }],
+  "residual": 0.03, "unreachable": [], "tools_at_limit": [], "warnings": [],
+  "used": { "mode": "photo", "strength": 0.7, "reference_metrics": { "…": { "value": 0.57, "reliable": true, "source": "photo:profile", "reason": "" } } },
+  "elapsed_ms": 410,
+  "notice": "Bu, fotoğraftaki burun oranlarına geometrik bir yaklaşımdır. …"
+}
+```
+
+Hatalar (`detail`, Türkçe): 404 model / taban mesh bulunamadı · 400 onay yok, fotoğraf yok, okunamadı · 422 yüz bulunamadı,
+poz uygun değil (hiç güvenilir ölçüm yok) · 503 yüz noktası modeli yüklenemedi. Güvenilmez ölçümler hata değil `warnings`'tir.
+
+`/reconstruct` artık `outputs/<model_id>/base_vertices.npy` (5023×3, metre, araçsız mesh) da yazar; yazılamazsa yalnızca uyarı.
+
 ## Değişiklik JSON'u (frontend dışa aktarma, F12)
 
 Sunucuya gönderilmez; tarayıcıda üretilir. Biçimi: [`changes.schema.json`](changes.schema.json).

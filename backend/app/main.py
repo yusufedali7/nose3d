@@ -23,7 +23,9 @@ Bu yüzden nose ve texture fit çerçevesinde çalışır, metrik ölçek yalnı
 from __future__ import annotations
 
 import inspect
+import json
 import logging
+import re
 import os
 import secrets
 import time
@@ -33,7 +35,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from fastapi import FastAPI, File, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
@@ -42,7 +44,7 @@ from . import export as export_mod
 from . import fit as fit_mod
 from . import flame_model
 from . import landmarks as landmarks_mod
-from . import dense_fit, nose_refine, nose_regions, scale, texture, texture_fill, video_frames
+from . import dense_fit, nose_metrics, nose_refine, nose_regions, scale, target, texture, texture_fill, video_frames
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 ASSETS_DIR = BACKEND_DIR / "assets"
@@ -422,6 +424,8 @@ async def reconstruct(
             regions = _attempt("nose_regions.build_nose_regions", warnings, nose_regions.build_nose_regions, vertices, np.asarray(flame.faces))
         if regions is None or _attempt("export.write_nose_regions", warnings, export_mod.write_nose_regions, regions, out_dir / "nose_regions.json") is None:
             export_mod.write_nose_regions(_stub_regions(), out_dir / "nose_regions.json")
+        if vertices is not None and regions is not None:  # "Hedefe benzet" için araçsız taban mesh (hata → yalnızca uyarı)
+            _attempt("target.save_base", warnings, np.save, out_dir / "base_vertices.npy", np.asarray(vertices, dtype=np.float64))
 
     resp = {
         "model_id": model_id,
@@ -433,6 +437,125 @@ async def reconstruct(
     }
     log.info("reconstruct %s elapsed_ms=%d steps_ms=%s", model_id, resp["elapsed_ms"], timer.steps_ms)
     return resp
+
+
+# ----------------------------------------------------------------------------- Hedefe benzet (taslak)
+TARGET_ENABLED = os.environ.get("NOSE3D_TARGET_ENABLED", "1") != "0"
+REFERENCES_PATH = Path(__file__).with_name("aesthetic_references.json")
+_MODEL_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def _load_base(model_id: str) -> tuple[np.ndarray, dict]:
+    """OUTPUTS_DIR/<model_id>: base_vertices.npy (yoksa obj/head.obj, sonra head.glb'nin ilk 5023 vertex'i) + nose_regions.json."""
+    if not _MODEL_ID.match(model_id or ""):
+        raise HTTPException(404, "Model bulunamadı.")
+    d = OUTPUTS_DIR / model_id
+    regions_path = d / "nose_regions.json"
+    if not regions_path.exists():
+        raise HTTPException(404, "Model bulunamadı. Lütfen modeli yeniden oluşturun.")
+    regions = json.loads(regions_path.read_text(encoding="utf-8"))
+    if not regions.get("tools"):
+        raise HTTPException(404, "Bu modelde burun araçları yok; hedefe benzetme yapılamaz.")
+    V = None
+    if (d / "base_vertices.npy").exists():
+        V = np.load(d / "base_vertices.npy")
+    elif (d / "obj" / "head.obj").exists():  # eski modeller: OBJ'de v satırları FLAME sırasında
+        rows = [ln.split()[1:4] for ln in (d / "obj" / "head.obj").read_text(encoding="utf-8").splitlines() if ln.startswith("v ")]
+        V = np.asarray(rows, dtype=np.float64)
+    elif (d / "head.glb").exists():  # GLB: ilk 5023 vertex FLAME sırası (dikiş kopyaları sonra)
+        mesh = export_mod.trimesh.load(d / "head.glb", force="mesh", process=False)
+        V = np.asarray(mesh.vertices, dtype=np.float64)[:5023]
+    if V is None or V.shape != (5023, 3):
+        raise HTTPException(404, "Bu modelin taban mesh'i bulunamadı (eski veya örnek model). Lütfen modeli yeniden oluşturun.")
+    return V, regions
+
+
+def _reference_ranges(preset: str) -> tuple[dict[str, tuple[float, float]], list[dict]]:
+    doc = json.loads(REFERENCES_PATH.read_text(encoding="utf-8"))
+    p = doc["presets"].get(preset)
+    if p is None:
+        raise HTTPException(400, "Geçersiz ön ayar (female veya male olmalı).")
+    ranges = {k: (float(v["lo"]), float(v["hi"])) for k, v in p["metrics"].items() if k in nose_metrics.ALL_METRICS}
+    info = [{"id": k, "lo": v["lo"], "hi": v["hi"], "unit": v["unit"], "source": v["source"], "durum": v["durum"],
+             "onaylayan": v.get("onaylayan", "")} for k, v in p["metrics"].items()]
+    return ranges, info
+
+
+@app.post("/target")
+async def target_match(
+    model_id: str = Form(...),
+    mode: str = Form(...),
+    strength: float = Form(0.7),
+    preset: str = Form("female"),
+    current_values: str = Form("{}"),
+    consent: bool = Form(False),
+    profile: UploadFile | None = File(None),
+    front: UploadFile | None = File(None),
+) -> dict:
+    """Hedefe benzet: araç değerleri TASLAĞI döner, hiçbir şey uygulanmaz/saklanmaz.
+
+    Referans fotoğraf YALNIZCA bellekte işlenir: diske yazılmaz, loglanmaz; yüz tanıma/kimlik tespiti yapılmaz,
+    yalnızca burun oranları kullanılır.
+    """
+    if not TARGET_ENABLED:
+        raise HTTPException(404, "Not Found")
+    if mode not in ("photo", "reference"):
+        raise HTTPException(400, "mode 'photo' veya 'reference' olmalı.")
+    if not nose_metrics.face_anchors_ready():  # TASLAK: face_anchors doğrulanana kadar net hata
+        raise HTTPException(501, nose_metrics.NOT_READY_TR)
+    try:
+        current = {str(k): float(v) for k, v in json.loads(current_values or "{}").items()}
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(400, "current_values geçerli bir JSON nesnesi olmalı.") from None
+    t0 = time.perf_counter()
+    base, regions = _load_base(model_id)
+    problem = target.Problem(base, regions, current)
+    warnings: list[str] = []
+    used: dict = {"mode": mode}
+
+    if mode == "reference":
+        ranges, info = _reference_ranges(preset)
+        result = target.solve(problem, ranges=ranges)
+        used |= {"preset": preset, "references": info}
+    else:
+        if not consent:
+            raise HTTPException(400, "Fotoğrafı kullanma hakkınız olduğunu onaylamanız gerekiyor.")
+        if profile is None and front is None:
+            raise HTTPException(400, "En az bir örnek fotoğraf (profil veya ön) yükleyin.")
+        lm = app.state.models.get("landmarks")
+        if lm is None:
+            raise HTTPException(503, "Yüz noktası modeli yüklenemedi; sunucu yöneticisine haber verin.")
+        reference: dict[str, nose_metrics.Metric] = {}
+        for view, up in (("profile", profile), ("front", front)):
+            if up is None:
+                continue
+            img = decode_image(await up.read())  # yalnızca bellekte
+            if img is None:
+                raise HTTPException(400, f"{'Profil' if view == 'profile' else 'Ön'} fotoğrafı okunamadı. JPG veya PNG yükleyin.")
+            det = lm.detect(img)
+            del img
+            if det is None:
+                raise HTTPException(422, f"{'Profil' if view == 'profile' else 'Ön'} fotoğrafında yüz bulunamadı.")
+            got = nose_metrics.from_detection(det.points478, det.yaw, view)
+            reference |= got
+            for m in got.values():
+                if not m.reliable and m.reason and m.reason not in warnings:
+                    warnings.append(m.reason)
+        if not any(m.reliable for m in reference.values()):
+            raise HTTPException(422, "Fotoğrafın pozu uygun değil: profil için yandan (≥60°), ön için tam karşıdan çekilmiş "
+                                     "fotoğraf gerekir. " + " ".join(warnings))
+        s = float(np.clip(strength, 0.0, 1.0))
+        targets = target.photo_targets(problem.metrics(problem.x0), reference, s)
+        result = target.solve(problem, targets=targets)
+        used |= {"strength": s, "reference_metrics": {k: m.as_dict() for k, m in reference.items()}}
+
+    result["warnings"] = warnings + result["warnings"]
+    result["used"] = used
+    result["elapsed_ms"] = round((time.perf_counter() - t0) * 1000)
+    result["notice"] = ("Bu, fotoğraftaki burun oranlarına geometrik bir yaklaşımdır. Tıbbi öneri değildir; kemik, kıkırdak "
+                        "ve cilt yapınız sonucu belirler. Kararı hekiminizle verin.")
+    log.info("target %s mode=%s elapsed_ms=%d unreachable=%s", model_id, mode, result["elapsed_ms"], result["unreachable"])
+    return result
 
 
 def _video_views(data: bytes, out_dir: Path, models: dict, dets: dict):
