@@ -692,7 +692,7 @@ def _llm_available(settings: Settings) -> bool:
 
 # Örnek vakayı uygulama: "kemer alma vakasını uygula", "burun ucu kaldırma gibi yap". Değerler vakanınkiyle aynıdır
 # (frontend "Referansı modelime uygula" ile aynı kural: mutlak değer, araç sınırına sıkıştırılır). Sistem vaka SEÇMEZ.
-_CASE_VERB = re.compile(r"(?<![a-z])(?:uygula\w*|yap\w*|benzet\w*|gibi|olsun|sec\w*|getir\w*|dene\w*)")
+_CASE_VERB = re.compile(r"(?<![a-z])(?:uygula\w*|yap\w*|gibi|olsun|sec\w*|getir\w*|dene\w*)")
 _CASE_WORD = re.compile(r"(?<![a-z])(?:vaka\w*|ornek\w*|referans\w*)")
 
 
@@ -732,11 +732,43 @@ def apply_case(case: dict, specs: dict[str, ToolSpec]) -> EditResult:
     return result
 
 
+# Hedef kişiye benzetme: "benzet", "kemer alma kişisine benzet". Frontend seçili hedefi hatırlar; isim geçerse o kişi.
+# Değerleri agent hesaplamaz: frontend /target (mode=model) çağırır, sonucu uygular (geri alınabilir).
+_BENZET = re.compile(r"(?<![a-z])benze\w*")
+_PHOTO_WORD = re.compile(r"(?<![a-z])(?:fotograf|foto|resim)\w*|aralig\w*|aralik\w*")
+
+
+def target_person_intent(s: str, cases: list[dict]) -> tuple[bool, dict | None]:
+    if not _BENZET.search(s) or _PHOTO_WORD.search(s) or _TARGET_REFERENCE.search(s):
+        return False, None
+    targets = [c for c in cases if c.get("target_model_id")]
+    return True, find_case_any(s, targets)
+
+
+def find_case_any(s: str, cases: list[dict]) -> dict | None:
+    best, best_len = None, 0
+    for case in cases:
+        title = fold(str(case.get("title", "")))
+        words = _case_words(title)
+        if title and words and (title in s or all(re.search(r"(?<![a-z])" + re.escape(w[:max(4, len(w) - 3)]), s) for w in words)):
+            if len(title) > best_len:
+                best, best_len = case, len(title)
+    return best
+
+
 def handle(message: str, model_context: dict | None, settings: Settings) -> EditResult | None:
     """Düzenleme komutuysa EditResult; değilse None (RAG akışı devam eder)."""
     s = fold(message)
     if is_recommendation(s):
         return EditResult(REFUSAL, [], refused=True)
+    is_target, person = target_person_intent(s, (model_context or {}).get("cases") or [])
+    if is_target:
+        if not parse_specs(model_context):
+            return EditResult(NO_MODEL, [])
+        text = (f"“{person['title']}” kişisine benzetiyorum; burun ölçümleri hedefe yaklaştırılacak. " if person
+                else "Seçili hedef kişiye benzetiyorum; hedef seçili değilse önce kenardaki listeden seçin. ")
+        text += "Simülasyondur; \"Geri al\" ile geri alabilirsiniz. Kararı hekiminizle verin."
+        return EditResult(text, [{"type": "target_match", "case_id": person["id"] if person else None}])
     target_mode = target_intent(s)
     if target_mode:  # yalnızca paneli açar; değerleri agent hesaplamaz/uygulamaz
         if not parse_specs(model_context):
@@ -768,5 +800,5 @@ def summarize_for_log(result: EditResult) -> list[dict]:
     return [a for a in result.actions if a.get("type") != "focus_tool"]
 
 
-__all__ = ["handle", "find_case", "apply_case", "rule_parse", "apply_ops", "parse_specs", "is_recommendation", "EditResult", "Op", "ToolSpec",
+__all__ = ["handle", "find_case", "apply_case", "target_person_intent", "rule_parse", "apply_ops", "parse_specs", "is_recommendation", "EditResult", "Op", "ToolSpec",
            "llm_parse", "summarize_for_log"]

@@ -547,6 +547,7 @@ async def target_match(
     preset: str = Form("female"),
     current_values: str = Form("{}"),
     consent: bool = Form(False),
+    target_model_id: str = Form(""),
     front: UploadFile | None = File(None),
     right45: UploadFile | None = File(None),
     left45: UploadFile | None = File(None),
@@ -560,8 +561,8 @@ async def target_match(
     """
     if not TARGET_ENABLED:
         raise HTTPException(404, "Not Found")
-    if mode not in ("photo", "reference"):
-        raise HTTPException(400, "mode 'photo' veya 'reference' olmalı.")
+    if mode not in ("photo", "reference", "model"):
+        raise HTTPException(400, "mode 'photo', 'reference' veya 'model' olmalı.")
     if mode == "photo" and not TARGET_PHOTO_ENABLED:
         raise HTTPException(501, PHOTO_DISABLED_TR)
     if not nose_metrics.face_anchors_ready():  # TASLAK: face_anchors doğrulanana kadar net hata
@@ -597,6 +598,15 @@ async def target_match(
             warnings.append("Bu ön ayarda araç değiştiren ölçüm yok; ölçümler yalnızca bilgi olarak gösteriliyor.")
         used |= {"preset": preset, "references": info}
     else:
+        if mode == "model":  # hedef: bu sunucuda daha önce oluşturulmuş bir model (ör. örnek/yapay kişi); fotoğraf işlenmez
+            if target_model_id == model_id:
+                raise HTTPException(400, "Hedef model, düzenlenen modelle aynı olamaz.")
+            target_V = _load_base(target_model_id)[0]
+            source = "target_model"
+        else:
+            target_V = None
+            source = "photos_reconstruction"
+    if mode == "photo":
         if not consent:
             raise HTTPException(400, "Fotoğrafları kullanma hakkınız olduğunu onaylamanız gerekiyor.")
         uploads = {"front": front, "right45": right45, "left45": left45, "right90": right90, "left90": left90}
@@ -610,6 +620,7 @@ async def target_match(
         del images
         if fit_warnings:
             log.warning("target fit: %d uyarı", len(fit_warnings))  # içerik loglanmaz
+    if mode in ("photo", "model"):
         s = float(np.clip(strength, 0.0, 1.0))
         current_mesh = nose_regions.apply_tools(base, regions, dict(zip(problem.ids, map(float, problem.x0))))
         targets, excluded, tgt = target.mesh_targets(current_mesh, target_V, s)
@@ -622,13 +633,15 @@ async def target_match(
             if row["id"] in excluded:
                 row["excluded"] = excluded[row["id"]]
         warnings += sorted(set(excluded.values()))
-        used |= {"strength": s, "source": "photos_reconstruction",
-                 "target_metrics": {k: m.as_dict() for k, m in tgt.items()}}
+        used |= {"strength": s, "source": source, "target_metrics": {k: m.as_dict() for k, m in tgt.items()}}
+        if mode == "model":
+            used["target_model_id"] = target_model_id
 
     result["warnings"] = warnings + result["warnings"]
     result["used"] = used
     result["elapsed_ms"] = round((time.perf_counter() - t0) * 1000)
-    what = "seçilen referans aralıklarına" if mode == "reference" else "hedef fotoğraflardan oluşturulan modelin burun ölçümlerine"
+    what = {"reference": "seçilen referans aralıklarına", "model": "seçilen hedef modelin burun ölçümlerine"}.get(
+        mode, "hedef fotoğraflardan oluşturulan modelin burun ölçümlerine")
     result["notice"] = (f"Bu, {what} geometrik bir yaklaşımdır. Tıbbi öneri değildir; kemik, kıkırdak "
                         "ve cilt yapınız sonucu belirler. Kararı hekiminizle verin.")
     log.info("target %s mode=%s elapsed_ms=%d unreachable=%s", model_id, mode, result["elapsed_ms"], result["unreachable"])

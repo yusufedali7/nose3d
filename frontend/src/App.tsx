@@ -16,7 +16,9 @@ import './auth/auth.css'
 import ChatPanel from './chat/ChatPanel'
 import CaseGallery, { ReferenceCard } from './cases/CaseGallery'
 import type { DemoCase } from './cases/demoCases'
-import TargetPanel, { DOCTOR_ONLY_TR, PHOTO_ENABLED, TARGET_DISABLED_REASON, TARGET_ENABLED } from './target/TargetPanel'
+import TargetPanel, { PHOTO_ENABLED, TARGET_DISABLED_REASON, TARGET_ENABLED } from './target/TargetPanel'
+import TargetDock, { targetPeople } from './target/TargetDock'
+import { loadCases } from './cases/demoCases'
 import type { TargetMeta, TargetMode } from './target/TargetPanel'
 import './workspace.css'
 
@@ -119,6 +121,16 @@ function App({ role, onSignOut }: AppProps) {
   const [regionsLoading, setRegionsLoading] = useState(false)
   const [referenceCase, setReferenceCase] = useState<DemoCase | null>(null)
   const [targetOpen, setTargetOpen] = useState<TargetMode | null>(null)
+  // Kenarda bekleyen hedef kişi (örnek vakalardan modeli olanlar); seçim hatırlanır, "benzet" ile uygulanır
+  const [caseList, setCaseList] = useState<DemoCase[]>([])
+  const [targetPersonId, setTargetPersonId] = useState<string | null>(null)
+  const [targetBusy, setTargetBusy] = useState(false)
+  const [targetStatus, setTargetStatus] = useState('')
+  useEffect(() => {
+    let alive = true
+    loadCases().then((list) => { if (alive) setCaseList(list) })
+    return () => { alive = false }
+  }, [])
   const [previewValues, setPreviewValues] = useState<Record<string, number> | null>(null)
   const [targetMeta, setTargetMeta] = useState<TargetMeta | null>(null)
   /** Son uygulanan referans: araçların uygulamadan önceki (before) ve sonraki (after) değerleri. */
@@ -235,6 +247,62 @@ function App({ role, onSignOut }: AppProps) {
     }
     setToolValues(defaultValues)
     setExportMessage('')
+  }
+
+  /** Hedef kişiye benzet: /target (mode=model) taslağını tek adımda uygular (geri alınabilir). Dönüş: kullanıcı metni. */
+  async function matchTargetPerson(personId?: string | null): Promise<string> {
+    const people = targetPeople(caseList)
+    const id = personId ?? targetPersonId
+    const person = people.find((p) => p.id === id)
+    if (!person) return 'Önce kenardaki "Hedef kişi" listesinden bir kişi seçin.'
+    if (!model || !regions || MOCK_MODE || !canEdit) return 'Benzetme için önce düzenlenebilir bir model açın.'
+    setTargetPersonId(person.id)
+    setTargetBusy(true)
+    setTargetStatus('')
+    try {
+      const form = new FormData()
+      form.append('model_id', model.model_id)
+      form.append('mode', 'model')
+      form.append('target_model_id', person.modelId)
+      form.append('strength', '0.7')
+      form.append('current_values', JSON.stringify(toolValues))
+      const response = await fetch(`${API_BASE_URL}/target`, { method: 'POST', body: form })
+      const data = await response.json() as { changed?: Record<string, { to: number }>; detail?: unknown }
+      if (!response.ok) {
+        const msg = typeof data.detail === 'string' ? data.detail : 'Benzetme hesaplanamadı.'
+        setTargetStatus(msg)
+        return msg
+      }
+      const next = { ...toolValues }
+      let count = 0
+      for (const tool of regions.tools) {
+        const change = data.changed?.[tool.id]
+        if (!change) continue
+        const value = Math.min(tool.max, Math.max(tool.min, change.to))
+        if (next[tool.id] !== value) {
+          next[tool.id] = value
+          addHistory(tool.id, value)
+          count += 1
+        }
+      }
+      if (count === 0) {
+        const msg = `“${person.title}” kişisine zaten yakın; bir şey değişmedi.`
+        setTargetStatus(msg)
+        return msg
+      }
+      setUndoStack((stack) => [...stack, toolValues])
+      setToolValues(next)
+      const msg = `“${person.title}” kişisine benzetildi (${count} araç). "Geri al" ile geri alabilirsiniz.`
+      setTargetStatus(msg)
+      setExportMessage(msg)
+      return msg
+    } catch {
+      const msg = 'Sunucuya ulaşılamadı.'
+      setTargetStatus(msg)
+      return msg
+    } finally {
+      setTargetBusy(false)
+    }
   }
 
   /** Seçilen referans vakanın değerlerini modele uygular (araç sınırına kısıtlar; geri alınabilir). */
@@ -416,7 +484,7 @@ function App({ role, onSignOut }: AppProps) {
             </div>
           )
         ) : (
-          <section className={`workspace mode-${previewValues ? 'side' : workspaceMode}${role === 'doctor' ? ' has-target-launch' : ''}`}>
+          <section className={`workspace mode-${previewValues ? 'side' : workspaceMode}${' has-target-launch'}`}>
             {/* Çerçevesiz sahne: model sıcak degrade zeminde, kontroller üstünde yüzer */}
             <div className="workspace-stage">
               {previewValues ? (
@@ -473,6 +541,15 @@ function App({ role, onSignOut }: AppProps) {
                   ))}
                 </div>
               )}
+              <TargetDock
+                people={targetPeople(caseList)}
+                selectedId={targetPersonId}
+                busy={targetBusy}
+                status={targetStatus}
+                canApply={Boolean(regions) && canEdit && !MOCK_MODE}
+                onSelect={(id) => { setTargetPersonId(id); setTargetStatus('') }}
+                onMatch={() => { void matchTargetPerson() }}
+              />
               {referenceCase && (
                 <ReferenceCard
                   item={referenceCase}
@@ -552,7 +629,7 @@ function App({ role, onSignOut }: AppProps) {
             )}
 
             {/* Hedefe benzet: DENEYSEL, yalnızca doktor rolü (hasta rolünde düğme yok) */}
-            {role === 'doctor' && <span className="target-launch-wrap" title={TARGET_ENABLED ? undefined : TARGET_DISABLED_REASON}>
+            {<span className="target-launch-wrap" title={TARGET_ENABLED ? undefined : TARGET_DISABLED_REASON}>
               <button
                 type="button"
                 className="target-launch"
@@ -576,7 +653,7 @@ function App({ role, onSignOut }: AppProps) {
         )}
       </main>
       <footer className="app-footer">Bu araç tıbbi karar yerine geçmez.</footer>
-      {model && role === 'doctor' && (
+      {model && (
         <TargetPanel
           open={targetOpen}
           apiBase={API_BASE_URL}
@@ -607,8 +684,8 @@ function App({ role, onSignOut }: AppProps) {
         }}
         onUndo={undoChange}
         onReset={resetTools}
+        onTargetMatch={(caseId) => matchTargetPerson(caseId)}
         onOpenTarget={(mode) => {
-          if (role !== 'doctor') return DOCTOR_ONLY_TR
           if (!TARGET_ENABLED || (mode === 'photo' && !PHOTO_ENABLED)) return '"Hedefe benzet"in bu modu şu anda kapalı.'
           if (model && regions && !MOCK_MODE) setTargetOpen(mode)
           return null

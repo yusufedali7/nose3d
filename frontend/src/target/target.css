@@ -141,3 +141,73 @@
 .target-info-tag { padding: 0 6px; border-radius: 999px; background: var(--rule, #eee); color: var(--pencil, #555); font-size: 11px; }
 .target-confirm { padding: 12px; border: 1px solid #e0b860; border-radius: 10px; background: #fff8e6; font-size: 13px; }
 .target-confirm p { margin: 0 0 8px; }
+
+/* Kenarda bekleyen hedef kişi (TargetDock): sahnenin sol altında */
+.target-dock {
+  position: absolute;
+  z-index: 4;
+  left: var(--edge, 20px);
+  bottom: 96px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  width: 280px;
+  padding: 12px;
+  border: 1px solid var(--glass-border, #ddd);
+  border-radius: var(--radius, 14px);
+  background: var(--glass-strong, rgb(255 255 255 / 85%));
+  box-shadow: var(--shadow, 0 6px 20px rgb(0 0 0 / 8%));
+  backdrop-filter: var(--blur, blur(8px));
+}
+
+.target-dock-tag {
+  grid-column: 1 / -1;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--accent, #1f5b2c);
+}
+
+.target-dock select {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--glass-border, #ddd);
+  border-radius: 10px;
+  background: #fff;
+  font: inherit;
+}
+
+.target-dock-go {
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent, #1f5b2c);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.target-dock-go:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.target-dock-status,
+.target-dock-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.78rem;
+}
+
+.target-dock-note {
+  color: var(--ink-soft, #5b6a5f);
+}
+
+@media (max-width: 820px) {
+  .target-dock {
+    bottom: auto;
+    top: 56px;
+    width: min(280px, calc(100% - 24px));
+  }
+}

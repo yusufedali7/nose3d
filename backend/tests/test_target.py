@@ -490,3 +490,18 @@ def test_photo_mode_mean_head_as_target_is_reasonable(flame_head):
     print("B→ortalama değişen:", out["changed"], "| sınırda:", out["tools_at_limit"], "| hedef dışı:", list(excluded))
     assert out["tools_at_limit"] == []
 
+
+
+def test_target_model_mode_rejects_bad_or_same_id():
+    """mode=model (hedef = sunucudaki başka model): geçersiz hedef kimliği 404, aynı kimlik 400; fotoğraf işlenmez."""
+    from fastapi.testclient import TestClient
+
+    from app import main
+
+    c = TestClient(main.app)
+    r = c.post("/target", data={"model_id": "yok-boyle-model", "mode": "model", "target_model_id": "../x"})
+    assert r.status_code in (404, 501)
+    r = c.post("/target", data={"model_id": "ayni-model", "mode": "model", "target_model_id": "ayni-model"})
+    assert r.status_code in (400, 404, 501)
+    r = c.post("/target", data={"model_id": "x", "mode": "yanlis"})
+    assert r.status_code in (400, 404)
