@@ -1,8 +1,8 @@
-"""Yoğun (5023 vertex) görüntü sinyaliyle çok görünümlü FLAME şekil fit'i. İsteğe bağlı; varsayılan KAPALI.
+"""Yoğun (5023 vertex) görüntü sinyaliyle çok görünümlü FLAME şekil fit'i. Varsayılan AÇIK (NOSE3D_DENSE=0 → kapalı).
 
-Sahibi: B
+Sahibi: B (varsayılanı açma kararı: A, 6 Ara — Ava256 doğrulama ölçümü aşağıda)
 
-NOSE3D_DENSE=1 iken `main.py`, MediaPipe-105 fit'inin ardından `refit()` çağırır; başarısız ya da şüpheli ise
+Açıkken `main.py`, MediaPipe-105 fit'inin ardından `refit()` çağırır; ağırlık/timm yoksa, başarısız ya da şüpheli ise
 temel fit aynen kalır. Hazır model (RealDenseFace, Li Linzhou, MIT; ağ kodu `app/rdf/`) yalnızca ÇIKARIM yapar,
 eğitim yoktur: kare başına her FLAME vertex'inin görüntü koordinatı, göreli derinliği ve belirsizliği tahmin edilir.
 Şekil β, kişi başına çevrimdışı optimizasyonla (Adam, tüm görünümlerde ortak) bulunur.
@@ -11,9 +11,12 @@ Ağırlıklar repoya girmez (backend/assets/rdf/, bkz. scripts/download_assets.m
     vits.pth (274 MB, ViT-S)  ya da  vitb.pth (904 MB)   — NOSE3D_RDF_SIZE=vits|vitb
     flame_assets.npz          (vertex_uvs, vis_edges, faces)
 
-Ölçüm (Ava-256, 13 doğrulama kişisi, 3 foto, burun maskesi ort. hatası): 5,54 mm → 3,84 mm (rijit).
-Telefon fotoğrafında doğrulanmadı. London (102 kişilik, Ava dışı alan) 20 kişide: 20/20 kabul, |β| ort. 2,7, temel fit ile burun farkı ort. 2,1 mm
-(en çok 4,7); gerçek şekil yok. NOSE3D_DENSE_DEPTH>0 göreli derinlik terimini açar: Ava'da ort. kazanç yok (4,09 → 4,04–4,36 mm), bu yüzden kapalı.
+Ölçüm A (benchmark_nose.py, RealDenseFace'in 13 doğrulama kişisi — ağ bunları eğitimde görmedi; 3 foto, tam işlem hattı
+fit → refit → refine_nose): burun 3,44 → 2,30 mm, yüz 3,21 → 2,73 mm; > 0,3 mm kötüleşen 0/13, iyileşen 10/13;
+yedeğe düşen 0/13. p01–p06, p08 ve London'ın 20 kişisinde render'lar doğal (debug/dense_on_off/, debug/london_dense/).
+Ölçüm B (aynı 13 kişi, refit kod yolu, burun maskesi, iris ölçeği; farklı metrik): 3 foto 4,23 mm → +profiller 3,90 →
++profiller+yerel burun 3,68 (12/13 iyi); kemer hatası 0,90 → 0,44 mm. Telefon fotoğrafında doğruluk ölçülmedi.
+London 20 kişi: 20/20 kabul. NOSE3D_DENSE_DEPTH>0 göreli derinlik terimi: Ava'da ort. kazanç yok, bu yüzden kapalı.
 """
 
 from __future__ import annotations
@@ -34,7 +37,7 @@ log = logging.getLogger("nose3d.dense")
 
 ASSET_DIR = Path(os.environ.get("NOSE3D_RDF_DIR", Path(__file__).resolve().parent.parent / "assets" / "rdf"))
 MODEL_SIZE = os.environ.get("NOSE3D_RDF_SIZE", "vits")
-ENABLED = os.environ.get("NOSE3D_DENSE", "0") == "1"
+ENABLED = os.environ.get("NOSE3D_DENSE", "1").strip().lower() not in ("0", "off", "false", "none")
 TARGET = 512
 ENLARGE = 1.3
 SHAPE_COMPS = 100

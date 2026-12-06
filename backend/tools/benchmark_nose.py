@@ -269,6 +269,19 @@ def run(variants: list[str], tri_module: Path | None, only: list[str] | None) ->
                 rep = {}
                 res = evaluate(flame, refine_nose(flame, fit, images, flame.masks["nose"], dets=dets, report=rep), G, Rh, A)
                 extra = f"alar_flare {rep.get('alar_flare_mm', 0):+.1f} mm (fit birimi {rep.get('alar_flare_fit_units', 0):+.2f})"
+            elif v in ("dense", "pipeline_dense"):  # main.py sırası: fit → dense_fit.refit (yedek: temel fit) → refine_nose
+                from app import dense_fit
+                from app.nose_refine import refine_nose
+
+                dense = dense_fit.refit(flame, dets, images, fit)
+                fit_d = fit if dense is None else dense
+                if v == "dense":
+                    V1 = fit_d.vertices
+                else:
+                    V1 = refine_nose(flame, fit_d, images, flame.masks["nose"], dets=dets, report={})
+                res = evaluate(flame, V1, G, Rh, A)
+                res["dense_fallback"] = dense is None
+                extra = "YEDEK (temel fit)" if dense is None else "px " + "/".join(f"{p:.1f}" for p in dense.px_error.values())
             elif v == "tri":
                 rep: dict = {}
                 V1 = tri.refine(flame, fit.vertices, dets, fit.cameras, idx, report=rep)
@@ -298,7 +311,20 @@ def run(variants: list[str], tri_module: Path | None, only: list[str] | None) ->
         print(f"| **ortalama** | {np.mean([r['face_mean'] for r in rows.values()]):.2f} | **{nm:.2f}** | "
               + "/".join(f"{x:+.1f}" for x in off.mean(0)) + f" (std {'/'.join(f'{x:.1f}' for x in off.std(0))}) | "
               + " | ".join(f"|{mabs[q]:.1f}|" for q in mabs) + " | | |")
+        gtm = {k: nose_measures(base_rows[k][2], base_rows[k][3], A) for k in rows}
+        spread = {q: np.std([gtm[k][q] + r["measures"][q] for k, r in rows.items()]) / max(np.std([gtm[k][q] for k in rows]), 1e-9)
+                  for q in mabs}
+        print("denekler arası yayılım tahmin/GT: " + ", ".join(f"{q} {s:.2f}" for q, s in spread.items()))
+        if any("dense_fallback" in r for r in rows.values()):
+            print(f"dense_fit yedeği (temel fit korundu): {sum(r['dense_fallback'] for r in rows.values())}/{len(rows)}")
         report[v] = {k: {kk: vv for kk, vv in r.items() if kk not in ("aligned", "sRt")} for k, r in rows.items()}
+    for v, ref in (("dense", "baseline"), ("pipeline_dense", "pipeline")):
+        if v in per and ref in per:
+            d = {k: per[v][k]["nose_mean"] - per[ref][k]["nose_mean"] for k in per[ref]}
+            print(f"\n{v} vs {ref}: ortalama burun {np.mean([per[ref][k]['nose_mean'] for k in d]):.2f} → "
+                  f"{np.mean([per[v][k]['nose_mean'] for k in d]):.2f} mm; > 0.3 mm kötüleşen {sum(x > 0.3 for x in d.values())}/{len(d)}, "
+                  f"> 0.3 mm iyileşen {sum(x < -0.3 for x in d.values())}/{len(d)}; denek başına "
+                  + ", ".join(f"{k[-6:]} {x:+.2f}" for k, x in d.items()))
     ok = True
     if "baseline" in variants:
         b = per["baseline"]
