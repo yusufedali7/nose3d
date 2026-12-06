@@ -59,6 +59,9 @@ const MOCK_ISSUE_MESSAGES: Record<CheckIssueCode, string> = {
   SMALL_FACE: 'Yüz kadrajda çok küçük. Kameraya biraz yaklaşın.',
 }
 const MOCK_MODE = import.meta.env.VITE_USE_MOCK === '1'
+/** 90° profil fotoğrafları isteğe bağlı; bunlar için kontrol uyarısı gösterilmez. */
+const SILENT_CHECK_VIEWS = new Set<CheckView>(['right90', 'left90'])
+const visibleIssues = (issues: CheckIssue[]) => issues.filter((issue) => !SILENT_CHECK_VIEWS.has(issue.view))
 
 const MOCK_RESULT: ReconstructResult = {
   model_id: '20261205-153000-ab12cd',
@@ -416,7 +419,7 @@ export default function UploadScreen({ onModelReady }: UploadScreenProps) {
               message_tr: `${CHECK_VIEW_LABELS[issueView]}: ${MOCK_ISSUE_MESSAGES[issueCode]}`,
             }]
           : []
-        setCheckIssues(issues)
+        setCheckIssues(visibleIssues(issues))
         setCheckStatus('complete')
       }, 250)
       return
@@ -447,7 +450,7 @@ export default function UploadScreen({ onModelReady }: UploadScreenProps) {
         setCheckStatus('error')
         return
       }
-      setCheckIssues(response.issues)
+      setCheckIssues(visibleIssues(response.issues))
       setCheckStatus('complete')
     }
     request.onerror = () => {

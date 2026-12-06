@@ -28,3 +28,7 @@ outputs/
 chatbot/.env
 chatbot/logs/
 chatbot/.venv/
+
+# Gerçek vakalar (doktorun öncesi/sonrası fotoğrafları, onaylı kişilerin 3D modelleri): yalnızca yerel
+frontend/public/cases.local.json
+frontend/public/cases/
