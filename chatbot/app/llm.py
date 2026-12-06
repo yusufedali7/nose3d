@@ -40,6 +40,9 @@ def _openai_compatible(s: Settings, system: str, messages: list[dict], max_token
         "temperature": 0.2,
         "max_tokens": max_tokens,
     }
+    if s.provider == "gemini":
+        # Gemini 3.x düşünen modeller düşünme token'larını max_tokens'tan harcar; cevap yarıda kesilir.
+        payload["reasoning_effort"] = "none"
     r = httpx.post(f"{s.base_url}/chat/completions", json=payload, headers=headers, timeout=s.timeout_s)
     r.raise_for_status()
     data = r.json()
