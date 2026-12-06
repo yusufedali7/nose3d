@@ -4,7 +4,9 @@
    - labrale_superius, endocanthion_l/r: MediaPipe→FLAME gömmesinden (mediapipe_landmark_embedding.npz) barycentric
      ağırlığı en büyük vertex.
    - glabella, menton: gömmede yok → geometrik kural (geometric_face_anchors; kural docs/target_match.md'de).
-   --write ile nose_anchors.json'a "face_anchors" olarak yazar.
+   --write ile nose_anchors.json'a "face_anchors" olarak yazar; aynı anda "profile_midline" (sagital profil:
+   |x| < 2 mm, ön yüz, y −50…+80 mm; topoloji olduğu için her FLAME kafasında aynı vertex'ler) yazılır.
+   Profil ölçümlerinin nasion'u ve glabellası bu profilden dinamik bulunur (nose_metrics.mesh_points).
 2) Ortalama FLAME kafasında anchor + face_anchor noktalarını ön ve profil izdüşümde çizer → flame_front.png, flame_profile.png.
 3) Fotoğraflar (--photos klasör): MP_POINTS noktalarını adlarıyla çizer → <ad>_mp.png; 2B ölçümleri yazdırır.
 4) --model outputs/<id>: 3D ölçümlerle 2B ölçümleri karşılaştırır (tutarlılık raporu).
@@ -70,6 +72,11 @@ def geometric_face_anchors(V: np.ndarray, doc: dict, face_mask: set[int], labral
     return {"glabella": max(band, key=lambda i: V[i, 2]), "menton": min(chin, key=lambda i: V[i, 1])}
 
 
+def profile_midline(V: np.ndarray) -> list[int]:
+    keep = (np.abs(V[:, 0]) < MIDLINE_FALLBACK_M) & (V[:, 2] > 0) & (V[:, 1] > -0.05) & (V[:, 1] < 0.08)
+    return [int(i) for i in sorted(np.where(keep)[0], key=lambda i: V[i, 1])]
+
+
 def draw_points(canvas_pts: dict[str, np.ndarray], cloud: np.ndarray, path: Path, size=900) -> None:
     allp = np.vstack([cloud, *canvas_pts.values()])
     lo, hi = allp.min(0), allp.max(0)
@@ -120,6 +127,7 @@ def main() -> None:
     if a.write and all(v is not None for v in cand.values()):
         doc = json.loads(nm.ANCHORS_PATH.read_text(encoding="utf-8"))
         doc["face_anchors"] = {k: int(cand[k]) for k in nm.FACE_ANCHOR_NAMES}
+        doc["profile_midline"] = profile_midline(V)
         nm.ANCHORS_PATH.write_text(json.dumps(doc, indent=1), encoding="utf-8")
         nm.load_anchors.cache_clear()
         print("nose_anchors.json güncellendi")
@@ -128,10 +136,21 @@ def main() -> None:
     named = {**doc["anchors"], **{k: v for k, v in (doc.get("face_anchors") or cand).items() if v is not None}}
     near = np.where((np.abs(V[:, 0]) < 0.07) & (V[:, 1] > -0.13) & (V[:, 1] < 0.04))[0]
     draw_points({k: V[i][[0, 1]] for k, i in named.items()}, V[near][:, [0, 1]], OUT / "flame_front.png")
-    prof = {k: V[i][[2, 1]] for k, i in named.items() if not k.endswith("_r")}
-    draw_points(prof, V[near][:, [2, 1]], OUT / "flame_profile.png")
+    prof = {k: V[i][[2, 1]] for k, i in named.items() if not k.endswith("_r") and k not in ("nasion", "glabella")}
     if "face_anchors" in doc:
-        print("ortalama FLAME ölçümleri:", {k: round(m.value, 3) for k, m in nm.from_mesh(V).items()})
+        nm.load_anchors.cache_clear()
+        pts, _, unreliable = nm.mesh_points(V)
+        prof["nasion (dinamik)"] = pts["nasion"][[2, 1]]
+        prof["glabella (profil)"] = pts["glabella_profile"][[2, 1]]
+        pm = doc.get("profile_midline") or []
+        print("dinamik nasion (mm):", np.round(pts["nasion"] * 1000, 1), "| profil glabella (mm):",
+              np.round(pts["glabella_profile"] * 1000, 1), "| güvenilmez:", unreliable or "yok")
+        print("ortalama FLAME ölçümleri:", {k: (round(m.value, 3), "güvenilir" if m.reliable else "GÜVENİLMEZ")
+                                           for k, m in nm.from_mesh(V).items()})
+        cloud = np.vstack([V[near][:, [2, 1]], V[pm][:, [2, 1]]]) if pm else V[near][:, [2, 1]]
+    else:
+        cloud = V[near][:, [2, 1]]
+    draw_points(prof, cloud, OUT / "flame_profile.png")
 
     mesh_m = None
     if a.model:

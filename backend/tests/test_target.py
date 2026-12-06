@@ -48,6 +48,7 @@ def stub(monkeypatch):
         "face_anchors": {n: idx[n] for n in FACE},
         "midline": [idx[n] for n in ("nasion", "d1", "d2", "rhinion", "d3", "supratip", "d4", "pronasale",
                                      "columella", "subnasale")],
+        "profile_midline": [idx[n] for n in ("rhinion", "d2", "d1", "nasion", "glabella")],
     }
     monkeypatch.setattr(nm, "load_anchors", lambda: doc)
 
@@ -97,7 +98,10 @@ TRUE = {"dorsal_hump": -2.0, "tip_rotation": 6.0, "alar_base_width": -1.5}
 
 
 def _recover(V, regions, true=TRUE):
-    targets = _values(None, apply_tools(V, regions, true))
+    """Gerçek değerler uygulanır, ölçülür; çözücü ölçümlerden araçları bulur. Taban kafada güvenilmez ölçüm
+    (ör. ortalama FLAME'de nazofrontal) üründe olduğu gibi hedefe katılmaz."""
+    unreliable = {k for k, m in nm.from_mesh(V).items() if not m.reliable}
+    targets = {k: v for k, v in _values(None, apply_tools(V, regions, true)).items() if k not in unreliable}
     out = target.solve(target.Problem(V, regions, {}), targets=targets)
     return out
 
@@ -316,6 +320,54 @@ def test_flame_mean_metrics_plausible(flame_head):
     assert 0.6 < m["alar_intercanthal"].value < 1.6
 
 
+def test_dynamic_nasion_and_glabella_stub(stub):
+    """Nasion profilden dinamik (en derin nokta); glabella nasion'un gerisindeyse nazofrontal güvenilmez."""
+    V, _ = stub
+    pts, _, unreliable = nm.mesh_points(V)
+    assert np.allclose(pts["nasion"], STUB_POINTS["nasion"]) and unreliable == {}
+    V2 = V.copy()
+    gi = list(STUB_POINTS).index("glabella")
+    V2[gi, 2] = 0.005  # glabella burun kökünün gerisine
+    m = nm.from_mesh(V2)
+    assert not m["nasofrontal_angle"].reliable and "güvenilir ölçülemedi" in m["nasofrontal_angle"].reason
+    assert m["nasolabial_angle"].reliable and m["goode_ratio"].reliable
+
+
+def test_goode_is_perpendicular_projection_not_euclidean(stub):
+    V, _ = stub
+    P = {k: np.array(v)[[2, 1]] for k, v in STUB_POINTS.items()}
+    P["alar_crease"] = P["alar_crease_l"]
+    n, prn, ac = P["nasion"], P["pronasale"], P["alar_crease"]
+    d = ac - n
+    perp = abs(d[0] * (prn[1] - n[1]) - d[1] * (prn[0] - n[0])) / np.linalg.norm(d)
+    got = nm.profile_metrics(P, np.zeros((0, 2)))["goode_ratio"]
+    assert got == pytest.approx(perp / np.linalg.norm(prn - n))
+    assert got != pytest.approx(np.linalg.norm(prn - ac) / np.linalg.norm(prn - n))
+
+
+# Doğrulama ölçütü: ortalama FLAME, hedefe katılan her ölçümde aralığın içinde ya da ±5° / ±0,03 yakınında.
+MEAN_TOL = {"deg": 5.0, "ratio": 0.03}
+
+
+@pytest.mark.skipif(not FLAME_READY, reason="FLAME varlıkları veya doğrulanmış face_anchors yok")
+def test_mean_flame_within_reference_criterion(flame_head):
+    from app.main import _reference_ranges
+
+    V, _ = flame_head
+    m = nm.from_mesh(V)
+    print("ortalama FLAME:", {k: (round(v.value, 3), v.reliable) for k, v in m.items()})
+    assert not m["nasofrontal_angle"].reliable  # ortalama kafada alın burun kökünden önde değil
+    for preset in ("female", "male"):
+        _, info = _reference_ranges(preset)
+        for r in info:
+            if not r["hedef"]:
+                assert r["hedef_disi_neden"]  # hedef dışı ölçümün nedeni yazılı
+                continue
+            assert m[r["id"]].reliable
+            tol = MEAN_TOL[r["unit"]]
+            assert r["lo"] - tol <= m[r["id"]].value <= r["hi"] + tol, (preset, r["id"], m[r["id"]].value)
+
+
 @pytest.mark.skipif(not FLAME_READY, reason="FLAME varlıkları veya doğrulanmış face_anchors yok")
 @pytest.mark.parametrize("preset", ["female", "male"])
 def test_reference_flame_lands_inside_and_is_stable(flame_head, preset):
@@ -326,6 +378,12 @@ def test_reference_flame_lands_inside_and_is_stable(flame_head, preset):
     ranges, _ = _reference_ranges(preset)
     out = target.solve(target.Problem(V, regions, {}), ranges=ranges)
     assert out["unreachable"] == [] and out["ms"] < 2000
+    # ortalama kafa: en fazla 2 araç, küçük (aralığının ≤ %20'si), hiçbiri sınırda değil
+    tools = {t["id"]: t for t in regions["tools"]}
+    print(preset, "değişen:", out["changed"])
+    assert len(out["changed"]) <= 2 and out["tools_at_limit"] == []
+    for k, c in out["changed"].items():
+        assert abs(c["to"] - c["from"]) <= 0.2 * (tools[k]["max"] - tools[k]["min"]), (k, c)
     for row in out["metrics"]:
         if row["used"]:
             lo, hi = row["range"]

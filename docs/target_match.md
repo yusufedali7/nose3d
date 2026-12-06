@@ -21,12 +21,13 @@ Ortalama FLAME 2023 Open kafası, orijin gözlerin ortası, metre; +X kişinin s
 | endocanthion_l | 1369 | MediaPipe 362 → FLAME gömmesi (`mediapipe_landmark_embedding.npz`), barycentric ağırlığı en büyük vertex | x > 0 |
 | endocanthion_r | 2518 | MediaPipe 133 → gömme, aynı yöntem | x < 0 |
 | labrale_superius | 3541 | MediaPipe 0 → gömme, aynı yöntem | (0,05; −59,3; 35,0) |
-| glabella | 3572 | **Geometrik kural** (gömmede yok) | (0,5; 11,4; 25,3); nasion'un 9,2 mm üstü |
+| glabella | 3572 | **Geometrik kural** (gömmede yok); yalnızca ÖN düzlem (sapma orta hattı) | (0,5; 11,4; 25,3); nasion'un 9,2 mm üstü |
 | menton | 3414 | **Geometrik kural** (gömmede yok) | (−0,7; −115,2; 17,8); nasion'un 117,3 mm altı |
 
 Görsel doğrulama: endocanthion ve labrale_superius FLAME'de önden ve profilden, MediaPipe noktaları
 (glabella, nasion, endocanthion, subnasale, labrale_superius, menton) fotoğrafta kontrol edildi (6 Aralık 2026).
-glabella ve menton çizimleri (`flame_front.png`, `flame_profile.png`) kontrol bekliyor.
+menton doğrulandı. face_anchors glabella önden doğru, profilde nasion'un gerisinde: profil ölçümleri artık onu
+kullanmaz, profil glabellasını dinamik bulur (aşağıda).
 
 ### Geometrik kural (`target_debug.geometric_face_anchors`)
 
@@ -40,6 +41,38 @@ Orta hat adayları: önce `nose_anchors.json` "midline" vertex'leri; koşulu sa�
 
 Yeniden üretmek (backend/ klasöründen): `python -m tools.target_debug [--photos <klasör>] [--write]`.
 
+## Profil (sagital) ölçüm tanımları
+
+Profil ölçümleri orta hatta izdüşümle (z, y) hesaplanır. `nose_anchors.json` → `profile_midline`: ortalama kafada
+|x| < 2 mm, z > 0, y −50…+80 mm vertex'leri (topoloji; her FLAME kafasında aynı vertex'ler).
+
+- **Yumuşak doku nasion'u (dinamik):** rhinion'un 0–50 mm yukarısındaki profil penceresinde, rhinion'dan pencerenin
+  tepesine çekilen kirişin en gerisinde kalan nokta (en derin / en içbükey). Araç anchor'ı (3553) kullanılmaz.
+  Not: ortalama FLAME profilinde rhinion'dan alına z hiç artmıyor (38 → 25 → 16 mm), yani mutlak "en geri" nokta
+  pencerenin tepesi olurdu; bu yüzden derinlik kirişe göre ölçülür.
+- **Profil glabellası (dinamik):** nasion'un 5–30 mm yukarısında alın profilinin en öndeki (max z) noktası. Bu bantta
+  nasion'dan önde nokta yoksa nazofrontal **güvenilmez**: hedefe katılmaz, uyarı yazılır.
+- **Nazofrontal:** glabella–nasion doğrusu ile nasion→rhinion (sırt teğeti) arasındaki açı.
+- **Nazolabial:** kolumella teğeti (subnasale→kolumella) ile subnasale→labrale superius arasındaki açı.
+- **Goode:** projeksiyon = pronasale'nin nasion–alar kıvrım doğrusuna dik uzaklığı (Goode yönteminde yüz dikeyine
+  göre "yatay" çıkıklık; Öklid |alar kıvrım→uç| değil), uzunluk = |nasion→pronasale|.
+
+Fotoğraf modunda (kapalı) nasion/glabella MediaPipe noktalarından gelir; dinamik profil yalnızca 3D mesh içindir.
+
+### Ortalama FLAME doğrulaması (ölçüt: aralığın içi ya da ±5° / ±0,03 yakını)
+
+| Ölçüm | Ortalama FLAME | Kadın aralığı | Erkek aralığı | Karar |
+|---|---|---|---|---|
+| Nazofrontal | 155,8° (güvenilmez) | 115–130° | 115–130° | **Hedef dışı.** Profil glabellası (nasion'un 5,9 mm üstü) nasion'dan 1,2 mm geride; ortalama kafada alın çıkıntısı yok. |
+| Nazolabial | 114,4° | 95–110° (+4,4°, ölçüt içinde) | 90–95° (+19,4°) | Kadın: **hedef**. Erkek: **hedef dışı** (ortalama kafa cinsiyete özgü değil). |
+| Goode | 0,664 | 0,55–0,60 (+0,064) | aynı | **Hedef dışı.** Olası neden: alar kıvrım anchor'ı (2058/3093) yüz–kanat oluğuna göre doğrulanmadı; 1,3 mm ≈ 0,03. |
+
+Hedef dışı ölçümler `aesthetic_references.json` içinde `"hedef": false` ve `"hedef_disi_neden"` ile işaretli; ekranda
+"bilgi" satırı olarak görünür, araç değiştirmez. Bir modelde güvenilmez ölçülen ölçüm o istekte de hedef dışıdır.
+
+Ortalama kafada "Referans aralıklarına getir": Kadın → yalnızca tip_rotation −6° (nazolabial 114,4° → aralık içi);
+Erkek → hiçbir araç değişmez (hedefe katılan ölçüm yok).
+
 ## Gerçek FLAME kafasında geri kazanım (`test_recovery_flame`)
 
 Gerçek değerler dorsal_hump −2 mm, tip_rotation +6°, alar_base_width −1,5 mm uygulanıp ölçülür; çözücü ölçümlerden
@@ -48,9 +81,10 @@ araçları geri bulur.
 | Serbest araç | dorsal_hump hata | tip_rotation hata | alar_base_width hata | Süre |
 |---|---|---|---|---|
 | Yalnızca bu 3 araç | 0,0 mm | 0,0° | 0,1 mm | 9 ms |
-| 12 araç | 1,5 mm | 1,0° | 1,5 mm | 44 ms |
+| 12 araç | 0,0 mm | 0,0° | 1,5 mm | 65 ms |
 
-12 araçta 8 ölçüm vardır: çözüm tek değildir, ölçümler hedefe ulaşır (residual 0,018) ama araçlar birebir dönmez.
+Taban kafada güvenilmez ölçümler (ortalama FLAME'de nazofrontal) üründe olduğu gibi hedefe katılmaz. 12 araçta çözüm
+tek değildir; ölçümler hedefe ulaşır (residual 0,032) ama araçlar birebir dönmeyebilir.
 `alar_base_width` ölçümün kullandığı alare vertex'lerini az hareket ettirir (ağırlık ≈ 0,05; alar_base 0,5).
 
 ## Çözücü notları
@@ -59,4 +93,4 @@ araçları geri bulur.
   1e-6·aralık içine alınır.
 - Referans modunda hedef aralığın biraz içidir (pay = tolerans: 1° / 0,01, en fazla aralığın %25'i). Tüm ölçümler
   asıl aralıktaysa hiçbir araç değişmez; uygulanmış sonuçla ikinci hesap da değişiklik önermez.
-- Ortalama FLAME: nazofrontal 152°, nazolabial 114°, Goode 0,68 (referans aralıklarının dışında).
+- Budama: aralığının %5'inden az değişen araçlar mevcut değerinde sabitlenip kalanlarla yeniden çözülür (en az araç).

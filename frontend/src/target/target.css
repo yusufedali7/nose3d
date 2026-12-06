@@ -135,3 +135,5 @@
   .target-launch-wrap { position: static; order: 3; display: block; width: auto; margin: 0 var(--edge, 16px); }
   .workspace.has-target-launch .tool-panel { top: auto; }
 }
+.target-table tr.is-info td { color: var(--pencil, #777); }
+.target-info-tag { padding: 0 6px; border-radius: 999px; background: var(--rule, #eee); color: var(--pencil, #555); font-size: 11px; }

@@ -41,6 +41,8 @@ interface TargetMetricRow {
   range?: [number, number]
   reachable: boolean | null
   used: boolean
+  /** Referans modunda hedefe katılmayan ölçüm: yalnızca bilgi, nedeniyle. */
+  excluded?: string
 }
 
 interface TargetResult {
@@ -263,18 +265,23 @@ export default function TargetPanel({
                 <tr><th>Ölçüm</th><th>Önce → Sonra</th><th>Hedef</th><th /></tr>
               </thead>
               <tbody>
-                {result.metrics.filter((m) => m.used).map((m) => (
-                  <tr key={m.id}>
+                {result.metrics.filter((m) => m.used || m.excluded).map((m) => (
+                  <tr key={m.id} className={m.excluded ? 'is-info' : undefined} title={m.excluded}>
                     <td>{m.label}</td>
                     <td className="num">{formatMetric(m.before, m.unit)} → {formatMetric(m.after, m.unit)}</td>
                     <td className="num">{m.range ? `${formatMetric(m.range[0], m.unit)}–${formatMetric(m.range[1], m.unit)}` : formatMetric(m.target, m.unit)}</td>
-                    <td>{m.reachable === null ? '' : m.reachable ? <span className="target-ok">✓</span> : <span className="target-no" title="Araç sınırları içinde ulaşılamadı">✗</span>}</td>
+                    <td>{m.excluded ? <span className="target-info-tag">bilgi</span> : m.reachable === null ? '' : m.reachable ? <span className="target-ok">✓</span> : <span className="target-no" title="Araç sınırları içinde ulaşılamadı">✗</span>}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            {result.metrics.some((m) => m.excluded) && (
+              <p className="target-help">"bilgi" satırları araç değiştirmez; nedenini görmek için satırın üzerine gelin.</p>
+            )}
             {changedEntries.length === 0 ? (
-              <p className="target-help">Hiçbir araç değişmiyor{mode === 'reference' ? ': ölçümler zaten referans aralıklarının içinde.' : '.'}</p>
+              result.metrics.some((m) => m.used) && (
+                <p className="target-help">Hiçbir araç değişmiyor{mode === 'reference' ? ': ölçümler zaten referans aralıklarının içinde.' : '.'}</p>
+              )
             ) : (
               <ul className="target-changes">
                 {changedEntries.map(([id, change]) => {

@@ -474,13 +474,16 @@ def _load_base(model_id: str) -> tuple[np.ndarray, dict]:
 
 
 def _reference_ranges(preset: str) -> tuple[dict[str, tuple[float, float]], list[dict]]:
+    """Hedefe katılan aralıklar ("hedef": true) + tüm aralıkların bilgisi (hedef dışı olanlar nedeniyle)."""
     doc = json.loads(REFERENCES_PATH.read_text(encoding="utf-8"))
     p = doc["presets"].get(preset)
     if p is None:
         raise HTTPException(400, "Geçersiz ön ayar (female veya male olmalı).")
-    ranges = {k: (float(v["lo"]), float(v["hi"])) for k, v in p["metrics"].items() if k in nose_metrics.ALL_METRICS}
+    ranges = {k: (float(v["lo"]), float(v["hi"])) for k, v in p["metrics"].items()
+              if k in nose_metrics.ALL_METRICS and v.get("hedef", True)}
     info = [{"id": k, "lo": v["lo"], "hi": v["hi"], "unit": v["unit"], "source": v["source"], "durum": v["durum"],
-             "onaylayan": v.get("onaylayan", "")} for k, v in p["metrics"].items()]
+             "onaylayan": v.get("onaylayan", ""), "hedef": bool(v.get("hedef", True)),
+             "hedef_disi_neden": v.get("hedef_disi_neden", "")} for k, v in p["metrics"].items()]
     return ranges, info
 
 
@@ -520,7 +523,23 @@ async def target_match(
 
     if mode == "reference":
         ranges, info = _reference_ranges(preset)
+        # Bu modelde güvenilmez ölçülen ölçüm (ör. alın profili burun kökünden önde değil) hedefe katılmaz.
+        current_mesh = nose_regions.apply_tools(base, regions, dict(zip(problem.ids, map(float, problem.x0))))
+        unreliable = {k: m.reason for k, m in nose_metrics.from_mesh(current_mesh).items() if not m.reliable}
+        excluded = {r["id"]: r["hedef_disi_neden"] for r in info if not r["hedef"]}
+        for k, reason in unreliable.items():
+            if k in ranges:
+                ranges.pop(k)
+                excluded[k] = reason
+                warnings.append(reason)
         result = target.solve(problem, ranges=ranges)
+        by_id = {r["id"]: r for r in info}
+        for row in result["metrics"]:  # hedef dışı ölçümler: bilgi olarak aralıkla birlikte, nedeniyle
+            if row["id"] in excluded:
+                row["range"] = [by_id[row["id"]]["lo"], by_id[row["id"]]["hi"]]
+                row["excluded"] = excluded[row["id"]]
+        if not ranges:
+            warnings.append("Bu ön ayarda araç değiştiren ölçüm yok; ölçümler yalnızca bilgi olarak gösteriliyor.")
         used |= {"preset": preset, "references": info}
     else:
         if not consent:

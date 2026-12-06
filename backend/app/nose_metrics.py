@@ -10,10 +10,12 @@ Açılar ve oranlar ölçek, düzlem içi dönme (baş eğimi) ve aynalamaya kar
 aynı formülü kullanır. Görüntü y'si aşağı, mesh y'si yukarıdır: işaretli büyüklükler (kemer) yön için bir iç noktaya
 (subnasale) göre tanımlanır, eksen yönüne bağlı değildir.
 
-Ölçümler (id · düzlem · tanım):
-  nasofrontal_angle  profil  glabella–nasion–rhinion açısı (derece)
-  nasolabial_angle   profil  columella–subnasale–labrale superius açısı (derece)
-  goode_ratio        profil  |alar kıvrım→pronasale| / |nasion→pronasale|
+Ölçümler (id · düzlem · tanım; profil ölçümleri sagital düzlemde, yani orta hatta izdüşümle):
+  nasofrontal_angle  profil  glabella–nasion doğrusu ile nasion→rhinion (burun sırtı teğeti) arasındaki açı (derece)
+  nasolabial_angle   profil  kolumella teğeti (subnasale→kolumella) ile subnasale→labrale superius arasındaki açı (derece)
+  goode_ratio        profil  Goode: projeksiyon / uzunluk. Projeksiyon = pronasale'nin nasion–alar kıvrım doğrusuna
+                             dik uzaklığı (alar kıvrımdan ucun yatay çıkıklığı; Öklid mesafesi değil),
+                             uzunluk = |nasion→pronasale|
   hump_ratio         profil  sırt noktalarının nasion–pronasale doğrusundan en büyük (öne +) sapması / |nasion→pronasale|
   length_ratio       profil  |nasion→pronasale| / |nasion→menton|
   alar_intercanthal  ön      kanat genişliği (alare_l↔alare_r) / iç göz köşeleri arası
@@ -21,6 +23,11 @@ aynı formülü kullanır. Görüntü y'si aşağı, mesh y'si yukarıdır: işa
   deviation_ratio    ön      pronasale'nin glabella–menton orta hattından yanal uzaklığı / kanat genişliği
 
 Her ölçüm {value, reliable, source, reason} döner; güvenilmez ölçüm hedefe katılmaz ve değeri uydurulmaz (None).
+
+3D yumuşak doku nasion'u ve profil glabellası araç anchor'ından ALINMAZ, profil eğrisinden dinamik bulunur
+(mesh_points): nasion = rhinion ile alın arasındaki en derin (en içbükey) nokta; glabella = nasion'un 5–30 mm
+yukarısında alın profilinin en öndeki noktası. Bu bantta nasion'dan önde nokta yoksa nazofrontal açı güvenilmez.
+Mesh takım koordinatlarında olmalı (Y yukarı, Z öne). Kural ve doğrulama: docs/target_match.md.
 """
 from __future__ import annotations
 
@@ -84,6 +91,10 @@ class Metric:
 
 
 FACE_ANCHOR_NAMES = ("glabella", "labrale_superius", "menton", "endocanthion_l", "endocanthion_r")
+NASION_WINDOW_M = 0.050  # nasion aranan profil penceresi: rhinion'un 0–50 mm yukarısı
+GLABELLA_BAND_M = (0.005, 0.030)  # glabella: dinamik nasion'un 5–30 mm yukarısı
+NASOFRONTAL_UNRELIABLE_TR = ("Burun kökü açısı bu modelde güvenilir ölçülemedi: alın profilinde burun kökünden önde "
+                             "bir nokta yok.")
 NOT_READY_TR = "Bu model için yüz referans noktaları henüz tanımlı değil; hedefe benzetme taslak aşamasında."
 
 
@@ -125,7 +136,7 @@ def profile_metrics(P: dict[str, np.ndarray], dorsum: np.ndarray) -> dict[str, f
     return {
         "nasofrontal_angle": _angle(P["glabella"], n, P["rhinion"]),
         "nasolabial_angle": _angle(P["columella"], P["subnasale"], P["labrale_superius"]),
-        "goode_ratio": _dist(P["alar_crease"], prn) / length,
+        "goode_ratio": abs(_signed_line_distance(prn, n, P["alar_crease"])) / length,
         "hump_ratio": (max(dev) if dev else 0.0) / length,
         "length_ratio": length / _dist(n, P["menton"]),
     }
@@ -142,8 +153,35 @@ def front_metrics(P: dict[str, np.ndarray]) -> dict[str, float]:
 
 
 # --------------------------------------------------------------------------- 3D mesh
-def mesh_points(V: np.ndarray) -> tuple[dict[str, np.ndarray], np.ndarray]:
-    """FLAME mesh'ten adlandırılmış 3B noktalar + sırt noktaları (nose_anchors.json: anchors + face_anchors)."""
+def soft_tissue_nasion(V: np.ndarray, profile: list[int], rhinion: int) -> int | None:
+    """Profil eğrisinde rhinion ile alın arasındaki EN DERİN nokta: rhinion'dan pencerenin tepesine çekilen kirişin
+    en gerisinde (−z yönünde) kalan vertex. Eğri içbükey değilse (kirişin gerisinde nokta yoksa) None."""
+    ry = V[rhinion, 1]
+    win = [i for i in profile if ry < V[i, 1] <= ry + NASION_WINDOW_M]
+    if len(win) < 3:
+        return None
+    top = max(win, key=lambda i: V[i, 1])
+    a, b = V[rhinion][[2, 1]], V[top][[2, 1]]
+    # kirişin hangi tarafı "geri": rhinion→tepe yukarı giderken −z tarafı. İşaretli uzaklık > 0 = geride.
+    sign = -np.sign(_signed_line_distance(a + np.array([-1.0, 0.0]), a, b)) or 1.0
+    depth = {i: -sign * _signed_line_distance(V[i][[2, 1]], a, b) for i in win if i != top}
+    best = max(depth, key=depth.get)
+    return best if depth[best] > 1e-6 else None
+
+
+def profile_glabella(V: np.ndarray, profile: list[int], nasion: int) -> int | None:
+    """Dinamik nasion'un 5–30 mm yukarısındaki bantta alın profilinin en öndeki (max z) vertex'i."""
+    lo, hi = GLABELLA_BAND_M
+    band = [i for i in profile if lo <= V[i, 1] - V[nasion, 1] <= hi]
+    return max(band, key=lambda i: V[i, 2]) if band else None
+
+
+def mesh_points(V: np.ndarray) -> tuple[dict[str, np.ndarray], np.ndarray, dict[str, str]]:
+    """FLAME mesh'ten adlandırılmış 3B noktalar + sırt noktaları + güvenilmezlik nedenleri {ölçüm: neden}.
+
+    nose_anchors.json: anchors (burun), face_anchors (yüz), profile_midline (sagital profil vertex'leri, topoloji).
+    Profil düzlemi noktaları "nasion" ve "glabella_profile" dinamiktir; "glabella" (face_anchors) ön düzlemde
+    orta hat için kullanılır."""
     doc = load_anchors()
     A, F = doc["anchors"], doc.get("face_anchors") or {}
     missing = [k for k in FACE_ANCHOR_NAMES if k not in F]
@@ -151,19 +189,31 @@ def mesh_points(V: np.ndarray) -> tuple[dict[str, np.ndarray], np.ndarray]:
         raise KeyError(f"nose_anchors.json face_anchors eksik: {missing}")
     pts = {name: V[i] for name, i in {**A, **F}.items()}
     pts["alar_crease"] = (V[A["alar_crease_l"]] + V[A["alar_crease_r"]]) / 2
-    top, tip = V[A["nasion"], 1], V[A["pronasale"], 1]
+    profile = doc.get("profile_midline") or doc["midline"]
+    unreliable: dict[str, str] = {}
+    n = soft_tissue_nasion(V, profile, A["rhinion"])
+    if n is None:  # içbükeylik yok: nasion bulunamadı → nasion'a bağlı açı güvenilmez, uzunluklar anchor'la
+        n = A["nasion"]
+        unreliable["nasofrontal_angle"] = NASOFRONTAL_UNRELIABLE_TR
+    g = profile_glabella(V, profile, n)
+    if g is None or V[g, 2] <= V[n, 2]:
+        unreliable["nasofrontal_angle"] = NASOFRONTAL_UNRELIABLE_TR
+    pts["nasion"] = V[n]
+    pts["glabella_profile"] = V[g] if g is not None else V[F["glabella"]]
+    top, tip = V[n, 1], V[A["pronasale"], 1]
     mid = [i for i in doc["midline"] if tip < V[i, 1] < top]
     dorsum = V[sorted(mid, key=lambda i: -V[i, 1])] if mid else np.zeros((0, 3))
-    return pts, dorsum
+    return pts, dorsum, unreliable
 
 
 def from_mesh(V: np.ndarray) -> dict[str, Metric]:
     V = np.asarray(V, dtype=np.float64)
-    pts, dorsum = mesh_points(V)
-    prof = {k: v[[2, 1]] for k, v in pts.items()}  # orta düzleme ortografik izdüşüm (z, y)
+    pts, dorsum, unreliable = mesh_points(V)
+    prof = {k: v[[2, 1]] for k, v in pts.items()}  # sagital düzleme ortografik izdüşüm (z, y)
+    prof["glabella"] = prof["glabella_profile"]
     front = {k: v[[0, 1]] for k, v in pts.items()}
     values = {**profile_metrics(prof, dorsum[:, [2, 1]]), **front_metrics(front)}
-    return {k: Metric(float(values[k]), True, "mesh") for k in ALL_METRICS}
+    return {k: Metric(float(values[k]), k not in unreliable, "mesh", unreliable.get(k, "")) for k in ALL_METRICS}
 
 
 def mesh_values(V: np.ndarray) -> np.ndarray:

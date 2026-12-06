@@ -10,6 +10,7 @@ doğrusallaştırılıp tekrar çözülür (döndürme aracı ve oranlar hafif d
     Σ w_m·((m(x) − t_m)/σ_m)²  +  λ·Σ((x_i − x0_i)/range_i)²
 σ_m ölçüm ölçeği (açı 5°, oran 0.05) → farklı birimler aynı ağırlıkta. Düzenlileştirme MEVCUT değerlere (x0) göredir:
 "en az değişiklik" kullanıcının şu anki modelinden ölçülür; böylece aralık içindeki ölçümlere hiç dokunulmaz.
+Ardından budama: aralığının %5'inden az değişen araçlar sabitlenip kalanlarla yeniden çözülür (en az araç).
 Sonuç araç step'ine yuvarlanır ve ölçümler yuvarlanmış değerlerle YENİDEN hesaplanır.
 """
 from __future__ import annotations
@@ -28,6 +29,9 @@ LAMBDA = 0.02
 FD_H = {"mm": 0.5, "deg": 2.0, "%": 10.0}
 # "ulaşıldı" toleransı (yuvarlama sonrası)
 TOL = {"deg": 1.0, "ratio": 0.01}
+# Budama: aralığının %5'inden az değişen araç x0'da sabitlenir, kalanlarla yeniden çözülür (L2 değişikliği araçlara
+# yayar; kullanıcı için "en az araç" daha anlaşılır).
+PRUNE_REL = 0.05
 
 
 def _round_step(x: float, unit: str) -> float:
@@ -101,21 +105,36 @@ def solve(problem: Problem, targets: dict[str, float] | None = None,
             r = np.maximum(lo - m, 0.0) + np.maximum(m - hi, 0.0)
         return w * r / sigma
 
-    def run(x_lin: np.ndarray, m_lin: np.ndarray, J_lin: np.ndarray, x_start: np.ndarray) -> np.ndarray:
-        def fun(x):
+    def run(x_lin: np.ndarray, m_lin: np.ndarray, J_lin: np.ndarray, x_start: np.ndarray, free: np.ndarray) -> np.ndarray:
+        idx = np.flatnonzero(free)  # yalnızca serbest araçlar çözülür; diğerleri x0'da kalır
+
+        def full(z):
+            x = x0.copy()
+            x[idx] = z
+            return x
+
+        def fun(z):
+            x = full(z)
             m = m_lin + J_lin @ (x - x_lin)
             return np.concatenate([metric_residual(m, aim=True), np.sqrt(LAMBDA) * (x - x0) / rng])
 
         # Başlangıç sınırın TAM üstündeyse (ör. deviation=0=min) trf ilk adımda duruyor: kesin içeriden başlat.
-        eps = 1e-6 * rng
-        return least_squares(fun, np.clip(x_start, problem.lo + eps, problem.hi - eps), bounds=(problem.lo, problem.hi),
-                             method="trf", xtol=1e-10, ftol=1e-10, max_nfev=200).x
+        lo, hi, eps = problem.lo[idx], problem.hi[idx], 1e-6 * rng[idx]
+        z = least_squares(fun, np.clip(x_start[idx], lo + eps, hi - eps), bounds=(lo, hi),
+                          method="trf", xtol=1e-10, ftol=1e-10, max_nfev=200).x
+        return full(z)
+
+    def solve_free(free: np.ndarray) -> np.ndarray:
+        x = run(x0, m_before, J, x0, free)
+        m1, J1 = problem.jacobian(x)  # yeniden doğrusallaştır
+        return run(x, m1, J1, x, free)
 
     x = x0
     if active and np.any(metric_residual(m_before) != 0):  # karar ASIL aralıkla: içindeyse hiçbir araç değişmez
-        x = run(x0, m_before, J, x0)
-        m1, J1 = problem.jacobian(x)  # yeniden doğrusallaştır
-        x = run(x, m1, J1, x)
+        x = solve_free(np.ones(len(x0), dtype=bool))
+        small = np.abs(x - x0) / rng < PRUNE_REL
+        if small.any() and not small.all():
+            x = solve_free(~small)
 
     x_round = np.array([_round_step(v, u) for v, u in zip(x, problem.units)])
     x_round = np.clip(x_round, problem.lo, problem.hi)
