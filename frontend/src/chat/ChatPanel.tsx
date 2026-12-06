@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { NoseRegions, NoseTool, NoseView } from '../tools/types'
+import { loadCases, type DemoCase } from '../cases/demoCases'
 import './chat.css'
 
 const CHAT_URL = (import.meta.env.VITE_CHAT_URL || 'http://localhost:8001').replace(/\/+$/, '')
@@ -58,7 +59,7 @@ interface ChatPanelProps {
 
 const STARTERS_NO_MODEL = ['Burun estetiği nasıl bir ameliyat?', 'Fotoğrafı nasıl çekmeliyim?', 'Şişlik ne zaman iner?']
 const STARTERS_MODEL = [
-  'Kemeri 2 mm azalt', 'Burun ucunu 5 derece kaldır', 'Geri al',
+  'Kemeri 2 mm azalt', 'Burun ucunu 5 derece kaldır', 'Kemer alma vakasını uygula', 'Geri al',
   'Simülasyonda yaptığım değişiklik ne anlama geliyor?', 'Simülasyon gerçek sonucu gösterir mi?',
 ]
 const EDIT_TYPES = new Set(['set_tool', 'undo', 'reset'])
@@ -93,6 +94,13 @@ export default function ChatPanel({
   const [busy, setBusy] = useState(false)
   const [queue, setQueue] = useState<ChatAction[]>([])
   const session = useRef(newSession())
+  // Doktorun örnek vakaları: "kemer alma vakasını uygula" gibi komutlar için isim + değer listesi asistana gider
+  const [cases, setCases] = useState<DemoCase[]>([])
+  useEffect(() => {
+    let alive = true
+    loadCases().then((list) => { if (alive) setCases(list) })
+    return () => { alive = false }
+  }, [])
   const logRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -151,7 +159,8 @@ export default function ChatPanel({
       default: tool.default,
       value: values[tool.id] ?? tool.default,
     }))
-    return { model_id: modelId, tools, units, tool_specs }
+    const caseList = cases.map(({ id, title, changes }) => ({ id, title, changes }))
+    return { model_id: modelId, tools, units, tool_specs, cases: caseList }
   }
 
   async function ask(text: string) {

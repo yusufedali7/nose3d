@@ -26,6 +26,9 @@ Servis: `chatbot/` · varsayılan adres `http://localhost:8001` · frontend `VIT
 
 - `history` son 6 mesaj; `model_context` isteğe bağlı. Fotoğraf asla gönderilmez.
 - `tools`/`units` (v1): yalnızca varsayılandan farklı araç değerleri. Korunur (simülasyon açıklaması bunu kullanır).
+- `cases` (isteğe bağlı): doktorun örnek vakaları `[{id, title, changes}]` (frontend `public/cases.json`). "Kemer alma vakasını
+  uygula" gibi bir mesajda adı geçen vakanın değerleri `set_tool` olarak döner (mutlak değer, `tool_specs` sınırına sıkıştırılır;
+  "Referansı modelime uygula" ile aynı kural). Sayı içeren komutlar ("kemeri 2 mm azalt") vaka sayılmaz. Sistem vaka seçmez.
 - `tool_specs` (v2): modeldeki **her** araç için `{id, label, unit, min, max, step, default, value}`; `regions.tools` + o anki değerden doldurulur.
   Sohbetle düzenleme sınırları yalnızca buradan okur. Boşsa/yoksa düzenleme komutlarına "önce modelinizi oluşturun" denir.
 

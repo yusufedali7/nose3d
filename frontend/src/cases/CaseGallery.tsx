@@ -50,9 +50,11 @@ function ChangeList({ changes }: { changes: Record<string, number> }) {
 interface CaseGalleryProps {
   selectedId: string | null
   onSelect: (item: DemoCase | null) => void
+  /** Doktor rolünde başlık ve açıklama doktora göre yazılır */
+  audience?: 'patient' | 'doctor'
 }
 
-export default function CaseGallery({ selectedId, onSelect }: CaseGalleryProps) {
+export default function CaseGallery({ selectedId, onSelect, audience = 'patient' }: CaseGalleryProps) {
   const [cases, setCases] = useState<DemoCase[]>(DEMO_CASES) // ilk çizim yedek listeyle; JSON gelince değişir
   useEffect(() => {
     let alive = true
@@ -65,11 +67,18 @@ export default function CaseGallery({ selectedId, onSelect }: CaseGalleryProps) 
         <span className="case-gallery-tag">
           {cases.some((item) => item.photos || item.model) ? 'Onaylı vakalar' : 'Örnek vakalar · demo'}
         </span>
-        <h2 id="case-gallery-title">Doktorunuzun önceki vakaları</h2>
-        <p>
-          Beğendiğiniz bir sonucu referans olarak seçin. Kendi modeliniz oluşunca bu değişiklikleri
-          modelinizde deneyebilir, doktorunuzla birlikte konuşabilirsiniz.
-        </p>
+        <h2 id="case-gallery-title">{audience === 'doctor' ? 'Örnek vakalar' : 'Doktorunuzun önceki vakaları'}</h2>
+        {audience === 'doctor' ? (
+          <p>
+            Bir vakayı referans seçin; hastanın modeli açılınca tek tuşla ya da asistana
+            “Kemer alma vakasını uygula” yazarak modele uygulayabilirsiniz.
+          </p>
+        ) : (
+          <p>
+            Beğendiğiniz bir sonucu referans olarak seçin. Kendi modeliniz oluşunca bu değişiklikleri
+            modelinizde deneyebilir, doktorunuzla birlikte konuşabilirsiniz.
+          </p>
+        )}
       </header>
       <div className="case-grid">
         {cases.map((item) => {
