@@ -55,6 +55,8 @@ interface ChatPanelProps {
   onReset?: () => void
   /** Paneli açar ve null döner; açılamıyorsa (hasta rolü, mod kapalı) kullanıcıya gösterilecek metni döner. */
   onOpenTarget?: (mode: 'photo' | 'reference') => string | null
+  /** "benzet": seçili (ya da adı geçen) hedef kişiye benzetir; dönen metin sohbete eklenir. */
+  onTargetMatch?: (caseId: string | null) => Promise<string>
 }
 
 const STARTERS_NO_MODEL = ['Burun estetiği nasıl bir ameliyat?', 'Fotoğrafı nasıl çekmeliyim?', 'Şişlik ne zaman iner?']
@@ -86,7 +88,7 @@ function newSession() {
 }
 
 export default function ChatPanel({
-  regions, values, modelId, canEdit = false, onFocusView, onSetTool, onUndo, onReset, onOpenTarget,
+  regions, values, modelId, canEdit = false, onFocusView, onSetTool, onUndo, onReset, onOpenTarget, onTargetMatch,
 }: ChatPanelProps) {
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState<Message[]>([])
@@ -159,7 +161,9 @@ export default function ChatPanel({
       default: tool.default,
       value: values[tool.id] ?? tool.default,
     }))
-    const caseList = cases.map(({ id, title, changes }) => ({ id, title, changes }))
+    const caseList = cases.map(({ id, title, changes, model }) => ({
+      id, title, changes, target_model_id: model?.glb_url.match(/\/outputs\/([\w-]+)\//)?.[1] ?? null,
+    }))
     return { model_id: modelId, tools, units, tool_specs, cases: caseList }
   }
 
@@ -186,6 +190,12 @@ export default function ChatPanel({
       }
       // open_target: yalnızca "Hedefe benzet" panelini açar; değerleri hesaplamaz/uygulamaz.
       // Özellik kapalıysa (taslak) panel açılmaz, kullanıcıya bunu söyleriz.
+      const targetMatch = actions.find((a) => a.type === 'target_match')
+      if (targetMatch && onTargetMatch) {
+        void onTargetMatch((targetMatch as { case_id?: string | null }).case_id ?? null).then((text) => {
+          setMessages((m) => [...m, { role: 'assistant', content: text }])
+        })
+      }
       const openTarget = actions.find((a) => a.type === 'open_target')
       if (openTarget && (openTarget.mode === 'photo' || openTarget.mode === 'reference')) {
         const refusal = onOpenTarget

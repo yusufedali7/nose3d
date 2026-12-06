@@ -55,3 +55,25 @@ def test_no_model_no_case():
 
 def test_find_case_needs_title():
     assert edit_agent.find_case(fold("bir vaka uygula"), CASES) is None
+
+
+TCTX = {**CTX, "cases": [{**c, "target_model_id": f"m-{c['id']}"} for c in CASES]}
+
+
+def test_benzet_named_person_returns_target_match():
+    res = edit_agent.handle("kemer alma kişisine benzet", TCTX, S)
+    assert res.actions == [{"type": "target_match", "case_id": "demo-hump"}]
+
+
+def test_benzet_alone_uses_remembered_target():
+    res = edit_agent.handle("benzet", TCTX, S)
+    assert res.actions == [{"type": "target_match", "case_id": None}]
+
+
+def test_photo_benzet_still_opens_photo_panel():
+    res = edit_agent.handle("bu fotoğrafa benzet", TCTX, S)
+    assert res.actions and res.actions[0]["type"] == "open_target"
+
+
+def test_case_uygula_still_applies_values():
+    assert sets(edit_agent.handle("kemer alma vakasını uygula", TCTX, S)) == {"dorsal_hump": -3.0, "supratip": -1.0}

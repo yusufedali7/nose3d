@@ -65,6 +65,7 @@ class CaseIn(BaseModel):
     id: str = Field(max_length=80)
     title: str = Field(max_length=120)
     changes: dict[str, float] = Field(default_factory=dict)
+    target_model_id: str | None = Field(default=None, max_length=80)  # hedef kişinin modeli (benzet için)
 
 
 class ModelContext(BaseModel):
