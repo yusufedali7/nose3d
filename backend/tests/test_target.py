@@ -185,7 +185,6 @@ def client_with_stub(stub, tmp_path, monkeypatch):
 
     V, regions = stub
     monkeypatch.setattr(main, "OUTPUTS_DIR", tmp_path)
-    monkeypatch.setattr(main, "TARGET_PHOTO_ENABLED", True)  # foto modu varsayılan kapalı; mantığı yine test edilir
     d = tmp_path / "m1"
     d.mkdir()
     np.save(d / "base_vertices.npy", V)
@@ -224,40 +223,78 @@ def test_target_reference_endpoint(client_with_stub):
     assert body["used"]["references"][0]["durum"].startswith("TASLAK")
 
 
-def test_target_photo_privacy_nothing_written(client_with_stub):
-    c, out_dir, _ = client_with_stub
+THREE = lambda: {v: (f"{v}.png", _png(), "image/png") for v in ("front", "right45", "left45")}  # noqa: E731
+
+
+@pytest.fixture()
+def target_mesh_stub(client_with_stub, monkeypatch, stub):
+    """_target_mesh (gerçek fit) yerine: hedef = stub kafada kemer −2 mm, uç +6°."""
+    c, out_dir, main = client_with_stub
+    V, regions = stub
+    target_V = apply_tools(V, regions, {"dorsal_hump": -2.0, "tip_rotation": 6.0})
+    calls = []
+
+    def fake(images, warnings):
+        calls.append(sorted(images))
+        return target_V
+
+    monkeypatch.setattr(main, "_target_mesh", fake)
+    return c, out_dir, main, calls
+
+
+def test_target_photo_privacy_nothing_written(target_mesh_stub):
+    c, out_dir, _, calls = target_mesh_stub
     before = sorted(p.relative_to(out_dir) for p in out_dir.rglob("*"))
-    r = c.post("/target", data={"model_id": "m1", "mode": "photo", "consent": "true", "strength": "0.5"},
-               files={"profile": ("ref.png", _png(), "image/png")})
+    r = c.post("/target", data={"model_id": "m1", "mode": "photo", "consent": "true", "strength": "1"}, files=THREE())
     assert r.status_code == 200, r.text
     after = sorted(p.relative_to(out_dir) for p in out_dir.rglob("*"))
-    assert before == after  # referans görüntü (veya türevi) diske yazılmadı
+    assert before == after  # hedef fotoğraflar ve hedef mesh diske yazılmadı
+    assert calls == [["front", "left45", "right45"]]
+    body = r.json()
+    assert body["used"]["source"] == "photos_reconstruction"
+    assert body["changed"]["dorsal_hump"]["to"] == pytest.approx(-2.0, abs=0.5)
+    assert "Tıbbi öneri değildir" in body["notice"]
 
 
-def test_target_errors(client_with_stub, monkeypatch):
-    c, _, main = client_with_stub
+def test_target_photo_strength_zero_changes_nothing(target_mesh_stub):
+    c, *_ = target_mesh_stub
+    r = c.post("/target", data={"model_id": "m1", "mode": "photo", "consent": "true", "strength": "0"}, files=THREE())
+    assert r.status_code == 200 and r.json()["changed"] == {}
+
+
+def test_target_errors(target_mesh_stub, monkeypatch):
+    c, _, main, _ = target_mesh_stub
     assert c.post("/target", data={"model_id": "../x", "mode": "reference"}).status_code == 404
     assert c.post("/target", data={"model_id": "yok", "mode": "reference"}).status_code == 404
-    r = c.post("/target", data={"model_id": "m1", "mode": "photo"}, files={"profile": ("a.png", _png(), "image/png")})
+    r = c.post("/target", data={"model_id": "m1", "mode": "photo"}, files=THREE())
     assert r.status_code == 400 and "onay" in r.json()["detail"]
-    assert c.post("/target", data={"model_id": "m1", "mode": "photo", "consent": "true"}).status_code == 400
-    main.app.state.models["landmarks"].yaw = 3.0  # ön fotoğrafı profil diye verdi → hiç güvenilir ölçüm yok
-    r = c.post("/target", data={"model_id": "m1", "mode": "photo", "consent": "true"},
-               files={"profile": ("a.png", _png(), "image/png")})
-    assert r.status_code == 422 and "poz" in r.json()["detail"]
+    two = {k: v for k, v in THREE().items() if k != "left45"}
+    r = c.post("/target", data={"model_id": "m1", "mode": "photo", "consent": "true"}, files=two)
+    assert r.status_code == 400 and "sol 45" in r.json()["detail"]
+    bad = {**THREE(), "front": ("f.png", b"bozuk", "image/png")}
+    r = c.post("/target", data={"model_id": "m1", "mode": "photo", "consent": "true"}, files=bad)
+    assert r.status_code == 400 and "front" in r.json()["detail"]
+    monkeypatch.setattr(main, "TARGET_PHOTO_ENABLED", False)
+    assert c.post("/target", data={"model_id": "m1", "mode": "photo", "consent": "true"}, files=THREE()).status_code == 501
     monkeypatch.setattr(main, "TARGET_ENABLED", False)
     assert c.post("/target", data={"model_id": "m1", "mode": "reference"}).status_code == 404
 
 
-def test_target_photo_mode_off_by_default(client_with_stub, monkeypatch):
-    c, _, main = client_with_stub
-    monkeypatch.setattr(main, "TARGET_PHOTO_ENABLED", False)
-    r = c.post("/target", data={"model_id": "m1", "mode": "photo", "consent": "true"},
-               files={"profile": ("a.png", _png(), "image/png")})
-    assert r.status_code == 501 and "geliştiriliyor" in r.json()["detail"]
+def test_target_reference_notice(client_with_stub):
+    c, _, _ = client_with_stub
     r = c.post("/target", data={"model_id": "m1", "mode": "reference"})
     assert r.status_code == 200 and "referans aralıklarına" in r.json()["notice"]
     assert "Tıbbi öneri değildir" in r.json()["notice"]
+
+
+def test_mesh_targets_excludes_unreliable_either_side(stub):
+    V, _ = stub
+    V2 = V.copy()
+    V2[list(STUB_POINTS).index("glabella"), 2] = 0.005  # hedefte alın burun kökünün gerisinde
+    targets, excluded, _ = target.mesh_targets(V, V2, 1.0)
+    assert "nasofrontal_angle" not in targets and excluded["nasofrontal_angle"].startswith("Hedef modelde")
+    targets, excluded, _ = target.mesh_targets(V2, V, 1.0)
+    assert excluded["nasofrontal_angle"].startswith("Bu modelde")
 
 
 def test_target_not_ready_without_face_anchors(client_with_stub, monkeypatch):
@@ -390,4 +427,66 @@ def test_reference_flame_lands_inside_and_is_stable(flame_head, preset):
             assert lo <= row["after"] <= hi, row
     again = target.solve(target.Problem(V, regions, out["tools"]), ranges=ranges)
     assert again["changed"] == {}
+
+
+# ----------------------------------------------------------------------------- Mod A (mesh → mesh), gerçek FLAME
+def _flame_identity(seed: int):
+    """Ortalama kafadan farklı, sabit tohumlu bir FLAME kimliği (ilk 20 şekil bileşeni ~N(0, 1))."""
+    import torch
+
+    from app.flame_model import FlameModel
+
+    flame = FlameModel(ASSETS, device="cpu")
+    shape = torch.as_tensor(np.random.default_rng(seed).normal(0, 1.0, (1, 20)), dtype=torch.float32)
+    with torch.no_grad():
+        V = flame(shape=shape)
+        V = (V - flame.eye_midpoint(V)[:, None])[0].numpy().astype(np.float64)
+    return V
+
+
+def _match(V_a, regions, V_b, strength=1.0):
+    targets, excluded, _ = target.mesh_targets(V_a, V_b, strength)
+    return target.solve(target.Problem(V_a, regions, {}), targets=targets), targets, excluded
+
+
+@pytest.mark.skipif(not FLAME_READY, reason="FLAME varlıkları veya doğrulanmış face_anchors yok")
+def test_photo_mode_self_match_changes_nothing(flame_head):
+    V, regions = flame_head
+    out, _, _ = _match(V, regions, V.copy())
+    assert out["changed"] == {}
+
+
+@pytest.mark.skipif(not FLAME_READY, reason="FLAME varlıkları veya doğrulanmış face_anchors yok")
+def test_photo_mode_a_to_b_moves_toward_b(flame_head):
+    """A = ortalama kafa (kendi bölgeleri), B = farklı FLAME kimliği. A'nın hedeflenen ölçümleri B'ye yaklaşmalı."""
+    from app.nose_regions import build_nose_regions
+
+    V_a, _ = flame_head
+    V_b = _flame_identity(7)
+    import torch  # noqa: F401  (FlameModel yüklü)
+    from app.flame_model import FlameModel
+
+    regions_a = build_nose_regions(V_a, np.asarray(FlameModel(ASSETS, device="cpu").faces))
+    out, targets, excluded = _match(V_a, regions_a, V_b)
+    rows = {r["id"]: r for r in out["metrics"]}
+    gap_before = {k: abs(rows[k]["before"] - t) for k, t in targets.items()}
+    gap_after = {k: abs(rows[k]["after"] - t) for k, t in targets.items()}
+    print("A→B hedef dışı:", excluded, "| değişen:", out["changed"], "| fark önce:",
+          {k: round(v, 3) for k, v in gap_before.items()}, "| fark sonra:", {k: round(v, 3) for k, v in gap_after.items()})
+    assert sum(gap_after.values()) < 0.5 * sum(gap_before.values())
+    assert out["changed"]
+
+
+@pytest.mark.skipif(not FLAME_READY, reason="FLAME varlıkları veya doğrulanmış face_anchors yok")
+def test_photo_mode_mean_head_as_target_is_reasonable(flame_head):
+    """B (farklı kimlik) → hedef ortalama kafa: sınıra dayanan araç olmamalı."""
+    from app.flame_model import FlameModel
+    from app.nose_regions import build_nose_regions
+
+    V_mean, _ = flame_head
+    V_b = _flame_identity(7)
+    regions_b = build_nose_regions(V_b, np.asarray(FlameModel(ASSETS, device="cpu").faces))
+    out, _, excluded = _match(V_b, regions_b, V_mean)
+    print("B→ortalama değişen:", out["changed"], "| sınırda:", out["tools_at_limit"], "| hedef dışı:", list(excluded))
+    assert out["tools_at_limit"] == []
 

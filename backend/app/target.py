@@ -192,3 +192,22 @@ def photo_targets(current: np.ndarray, reference: dict[str, nm.Metric], strength
     s = float(np.clip(strength, 0.0, 1.0))
     cur = dict(zip(nm.ALL_METRICS, current))
     return {k: cur[k] + s * (m.value - cur[k]) for k, m in reference.items() if m.reliable and m.value is not None}
+
+
+def mesh_targets(current_V: np.ndarray, target_V: np.ndarray, strength: float
+                 ) -> tuple[dict[str, float], dict[str, str], dict[str, nm.Metric]]:
+    """Mod A (hedef fotoğraflar rekonstrüksiyonla): iki mesh de AYNI tanımla (nm.from_mesh) ölçülür.
+
+    Dönüş: (hedefler, hedef dışı {ölçüm: neden}, hedef mesh ölçümleri). Herhangi bir tarafta güvenilmez çıkan ölçüm
+    hedefe katılmaz. Hedef = mevcut + s·(hedef mesh − mevcut)."""
+    cur, tgt = nm.from_mesh(current_V), nm.from_mesh(target_V)
+    excluded: dict[str, str] = {}
+    for k in nm.ALL_METRICS:
+        if not cur[k].reliable:
+            excluded[k] = "Bu modelde: " + cur[k].reason
+        elif not tgt[k].reliable:
+            excluded[k] = "Hedef modelde: " + tgt[k].reason
+    s = float(np.clip(strength, 0.0, 1.0))
+    targets = {k: cur[k].value + s * (tgt[k].value - cur[k].value) for k in nm.ALL_METRICS if k not in excluded}
+    return targets, excluded, tgt
+

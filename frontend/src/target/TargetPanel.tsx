@@ -1,5 +1,7 @@
 /**
- * "Hedefe benzet" çekmecesi: örnek fotoğrafa (Mod A) veya referans aralıklarına (Mod B) göre araç değerleri TASLAĞI.
+ * "Hedefe benzet" çekmecesi (DENEYSEL, yalnızca doktor rolü): hedef fotoğraflardan oluşturulan modele (Mod A) veya
+ * referans aralıklarına (Mod B) göre araç değerleri TASLAĞI. Mod A'da hedef ön + sağ/sol 45° (+ isteğe bağlı profiller)
+ * sunucuda /reconstruct ile aynı fit'ten geçer; ölçümler iki mesh'ten aynı tanımla alınır.
  * Backend: POST /target (backend/app/main.py). Hiçbir şey otomatik uygulanmaz: kullanıcı önizler, onaylarsa uygulanır.
  *
  * Uygula: değerler App.changeTool ile SIRAYLA (her render'da bir tane) uygulanır — ChatPanel'deki kuyruk düzeni;
@@ -16,13 +18,24 @@ export type TargetMode = 'photo' | 'reference'
 /** Referans aralıkları modu (3D, fotoğrafsız) varsayılan AÇIK; kapatmak: VITE_TARGET_ENABLED=0. */
 export const TARGET_ENABLED = import.meta.env.VITE_TARGET_ENABLED !== '0'
 export const TARGET_DISABLED_REASON = '"Hedefe benzet" bu kurulumda kapalı.'
-/** Örnek fotoğraf modu KAPALI: MediaPipe 90° profilde yüz bulamıyor. Açmak (geliştirme): VITE_TARGET_PHOTO=1. */
-export const PHOTO_ENABLED = import.meta.env.VITE_TARGET_PHOTO === '1'
-export const PHOTO_DISABLED_REASON = 'Profil fotoğraflarından güvenilir ölçüm alınamadığı için geliştiriliyor'
+/** Örnek fotoğraf modu (hedef fotoğraflar rekonstrüksiyonla ölçülür) varsayılan AÇIK; kapatmak: VITE_TARGET_PHOTO=0. */
+export const PHOTO_ENABLED = import.meta.env.VITE_TARGET_PHOTO !== '0'
+export const PHOTO_DISABLED_REASON = 'Örnek fotoğraf modu bu kurulumda kapalı'
+/** Hasta rolünde özellik yok; sohbet bu cevabı verir. */
+export const DOCTOR_ONLY_TR = 'Bu özellik hekiminizle birlikte kullanılır.'
 
-// TODO(vakalar): "Vakalardan seç" seçeneği — önceki vakalar galerisindeki referans seçimi (cases/CaseGallery,
-// App.applyReferenceCase) şu an vakanın araç DEĞİŞİMLERİNİ kopyalıyor; burada vakanın "sonra" ölçümleri hedef
-// alınarak oranlara benzetilebilir. Kod yazılmadı; örnek fotoğraf modu açıldıktan sonra değerlendirilecek.
+type TargetView = 'front' | 'right45' | 'left45' | 'right90' | 'left90'
+const TARGET_VIEWS: { id: TargetView; label: string; required: boolean }[] = [
+  { id: 'front', label: 'Ön (karşıdan)', required: true },
+  { id: 'right45', label: 'Sağ 45°', required: true },
+  { id: 'left45', label: 'Sol 45°', required: true },
+  { id: 'right90', label: 'Sağ profil (isteğe bağlı)', required: false },
+  { id: 'left90', label: 'Sol profil (isteğe bağlı)', required: false },
+]
+
+// TODO(vakalar): "Vakadan seç" kaynağı — vakanın kendi modeli olursa ölçümler onun mesh'inden alınacak. Şu an
+// public/cases.json'da vaka başına model yolu YOK (vakalar ortak ortalama kafa üzerinde araç değişiklikleri);
+// model yolu eklenene kadar bu kaynak yazılmadı.
 
 export interface TargetMeta {
   mode: TargetMode
@@ -99,8 +112,8 @@ function formatTool(value: number, unit: NoseTool['unit']): string {
 export default function TargetPanel({
   open, apiBase, modelId, regions, values, canEdit, onTabChange, onClose, onPreview, onSetTool, onUndo, onApplied,
 }: TargetPanelProps) {
-  const [profile, setProfile] = useState<File | null>(null)
-  const [front, setFront] = useState<File | null>(null)
+  const [photos, setPhotos] = useState<Partial<Record<TargetView, File>>>({})
+  const [confirming, setConfirming] = useState(false)
   const [consent, setConsent] = useState(false)
   const [strength, setStrength] = useState(0.7)
   const [preset, setPreset] = useState<'female' | 'male'>('female')
@@ -139,6 +152,7 @@ export default function TargetPanel({
   async function compute() {
     setBusy(true)
     resetResult()
+    setConfirming(false)
     setAppliedSteps(0)
     const form = new FormData()
     form.append('model_id', modelId)
@@ -147,8 +161,10 @@ export default function TargetPanel({
     if (mode === 'photo') {
       form.append('strength', String(strength))
       form.append('consent', consent ? 'true' : 'false')
-      if (profile) form.append('profile', profile)
-      if (front) form.append('front', front)
+      for (const view of TARGET_VIEWS) {
+        const file = photos[view.id]
+        if (file) form.append(view.id, file)
+      }
     } else {
       form.append('preset', preset)
     }
@@ -178,6 +194,7 @@ export default function TargetPanel({
   }
 
   function apply() {
+    setConfirming(false)
     if (!result || !canEdit) return
     const steps = Object.entries(result.changed).map(([tool, change]) => ({ type: 'set' as const, tool, value: change.to }))
     if (steps.length === 0) return
@@ -206,7 +223,7 @@ export default function TargetPanel({
   }
 
   const changedEntries = Object.entries(result?.changed ?? {})
-  const canCompute = mode === 'reference' || (consent && (profile !== null || front !== null))
+  const canCompute = mode === 'reference' || (consent && TARGET_VIEWS.every((v) => !v.required || photos[v.id]))
 
   return (
     <aside className="target-drawer" role="dialog" aria-label="Hedefe benzet">
@@ -226,15 +243,17 @@ export default function TargetPanel({
       <div className="target-body">
         {mode === 'photo' ? (
           <div className="target-form">
-            <p className="target-help">Burun oranlarını örnek almak istediğiniz fotoğrafı yükleyin. Yalnızca burun oranları kullanılır; fotoğraf saklanmaz.</p>
-            <label className="target-file">
-              <span>Profil (yandan)</span>
-              <input type="file" accept="image/*" onChange={(e) => { setProfile(e.currentTarget.files?.[0] ?? null); resetResult() }} />
-            </label>
-            <label className="target-file">
-              <span>Ön (karşıdan)</span>
-              <input type="file" accept="image/*" onChange={(e) => { setFront(e.currentTarget.files?.[0] ?? null); resetResult() }} />
-            </label>
+            <p className="target-help">Hedef kişinin ön, sağ 45° ve sol 45° fotoğraflarını yükleyin. Sunucuda bu fotoğraflardan geçici bir model oluşturulur, yalnızca burun ölçümleri kullanılır; fotoğraflar ve geçici model saklanmaz.</p>
+            {TARGET_VIEWS.map((view) => (
+              <label className="target-file" key={view.id}>
+                <span>{view.label}</span>
+                <input type="file" accept="image/*" aria-label={`Hedef ${view.label}`} onChange={(e) => {
+                  const file = e.currentTarget.files?.[0]
+                  setPhotos((p) => { const next = { ...p }; if (file) next[view.id] = file; else delete next[view.id]; return next })
+                  resetResult()
+                }} />
+              </label>
+            ))}
             <label className="target-check">
               <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.currentTarget.checked)} />
               Bu fotoğrafı kullanma hakkım var
@@ -247,6 +266,7 @@ export default function TargetPanel({
         ) : (
           <div className="target-form">
             <p className="target-help">Literatürdeki referans aralıklarının dışında kalan ölçümleri aralığa en az değişiklikle getiren değerler hesaplanır. Aralıklar hekim onayı bekleyen taslaktır.</p>
+            <p className="target-warning">Literatür aralıkları bu modelin ölçümlerine göre kalibre edilmedi.</p>
             <div className="target-segment" role="radiogroup" aria-label="Ön ayar">
               <button type="button" className={preset === 'female' ? 'is-active' : ''} onClick={() => { setPreset('female'); resetResult() }}>Kadın</button>
               <button type="button" className={preset === 'male' ? 'is-active' : ''} onClick={() => { setPreset('male'); resetResult() }}>Erkek</button>
@@ -255,7 +275,7 @@ export default function TargetPanel({
         )}
 
         <button type="button" className="target-primary" disabled={busy || !canCompute} onClick={() => void compute()}>
-          {busy ? 'Hesaplanıyor…' : 'Taslak hesapla'}
+          {busy ? (mode === 'photo' ? 'Hedef model oluşturuluyor…' : 'Hesaplanıyor…') : 'Taslak hesapla'}
         </button>
         {error && <p className="target-error" role="alert">{error}</p>}
 
@@ -299,9 +319,18 @@ export default function TargetPanel({
             {result.warnings.map((w) => <p key={w} className="target-warning">{w}</p>)}
             <div className="target-actions">
               <button type="button" disabled={changedEntries.length === 0} onClick={togglePreview}>{previewing ? 'Önizlemeyi kapat' : 'Önizle'}</button>
-              <button type="button" className="target-primary" disabled={!canEdit || changedEntries.length === 0 || queue.length > 0 || appliedSteps > 0} onClick={apply}>Uygula</button>
+              <button type="button" className="target-primary" disabled={!canEdit || changedEntries.length === 0 || queue.length > 0 || appliedSteps > 0} onClick={() => setConfirming(true)}>Uygula</button>
               <button type="button" onClick={resetResult}>Vazgeç</button>
             </div>
+            {confirming && (
+              <div className="target-confirm" role="alertdialog" aria-label="Uygulamayı onayla">
+                <p>{changedEntries.length} araç değeri modele uygulanacak. Bu deneysel bir taslaktır; tıbbi öneri değildir. Devam edilsin mi?</p>
+                <div className="target-actions">
+                  <button type="button" className="target-primary" onClick={apply}>Evet, uygula</button>
+                  <button type="button" onClick={() => setConfirming(false)}>Vazgeç</button>
+                </div>
+              </div>
+            )}
             {!canEdit && <p className="target-warning">Düzenleme şu anda kullanılamıyor; taslak yalnızca önizlenebilir.</p>}
             {appliedSteps > 0 && (
               <p className="target-applied">

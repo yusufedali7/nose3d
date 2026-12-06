@@ -672,8 +672,9 @@ TARGET_TEXT = {
     "reference": ("\"Hedefe benzet\" panelini Referans aralıkları sekmesiyle açtım. Kadın/erkek ön ayarını seçip taslak "
                   "hesaplayın; önizleyip onaylarsanız uygulanır. Değerleri ben hesaplamıyorum. Aralıklar hekim onayı "
                   "bekleyen taslaktır; kararı hekiminizle verin."),
-    "photo": ("\"Hedefe benzet\" panelini Örnek fotoğraf sekmesiyle açtım. Fotoğrafı yükleyip taslak hesaplayın; "
-              "önizleyip onaylarsanız uygulanır. Yalnızca burun oranları kullanılır, fotoğraf saklanmaz. Kararı hekiminizle verin."),
+    "photo": ("\"Hedefe benzet\" panelini Örnek fotoğraf sekmesiyle açtım. Hedef kişinin ön, sağ 45° ve sol 45° "
+              "fotoğraflarını yükleyip taslak hesaplayın; önizleyip onaylarsanız uygulanır. Yalnızca burun ölçümleri "
+              "kullanılır, fotoğraflar saklanmaz. Kararı hekiminizle verin."),
 }
 
 

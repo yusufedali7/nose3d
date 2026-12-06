@@ -7,8 +7,20 @@ Kod: `backend/app/nose_metrics.py` (ölçümler), `backend/app/target.py` (çöz
 
 | Mod | Durum | Neden |
 |---|---|---|
-| Referans aralıkları (3D, fotoğrafsız) | **Açık** | Yalnızca modelin kendi mesh'i ölçülür. |
-| Örnek fotoğraf | **Kapalı** (`NOSE3D_TARGET_PHOTO=1` / `VITE_TARGET_PHOTO=1` ile geliştirmede açılır) | MediaPipe 90° profilde yüz bulamıyor; 45° ne profil (≥60°) ne ön (≤12°). Profil ölçümleri fotoğraftan alınamıyor. |
+| Referans aralıkları (3D, fotoğrafsız) | **Açık** (doktor rolü, "literatür aralıkları kalibre edilmedi" uyarısı) | Yalnızca modelin kendi mesh'i ölçülür. |
+| Örnek fotoğraf | **Açık** (doktor rolü, Deneysel; `NOSE3D_TARGET_PHOTO=0` / `VITE_TARGET_PHOTO=0` kapatır) | Hedef ön + sağ/sol 45° (+ isteğe bağlı profiller) `/reconstruct` ile aynı fit + ölçekten geçer (`main._target_mesh`, diske yazmaz); ölçümler iki mesh'ten `from_mesh` ile alınır. Tek fotoğraftan MediaPipe ölçümü bu modda kullanılmaz. |
+| Vakadan seç | **TODO** | `public/cases.json`'da vaka başına model yolu yok. |
+
+Hasta rolünde düğme yoktur; sohbet "Bu özellik hekiminizle birlikte kullanılır." der. "Uygula" onay penceresi ister.
+
+### Örnek fotoğraf sağlamaları (6 Aralık 2026)
+
+- Kendine benzetme (london_001 modeli, hedef = aynı 5 fotoğraf, gerçek API): hiçbir araç değişmedi; 8 ölçümün farkı 0.
+  İstek 1,4–1,8 s (CPU, yoğun fit yok: `timm` kurulu değil).
+- A→B (A = ortalama FLAME, B = sabit tohumlu farklı FLAME kimliği; ikinci gerçek kişi fotoğrafı yok): hedeflenen 7 ölçümde
+  toplam fark ≈ önce 3,58 → sonra 0,02 (nazolabial 3,45° → 0,01°, Goode 0,050 → 0,000, uzunluk 0,038 → 0,000);
+  nazofrontal A'da güvenilmez → hedef dışı. 7 araç değişti, hiçbiri sınırda değil (test_photo_mode_a_to_b_moves_toward_b).
+- B → ortalama kafa: 8 araç değişti, sınırda araç yok (test_photo_mode_mean_head_as_target_is_reasonable).
 
 Referans aralıkları (`backend/app/aesthetic_references.json`) hâlâ **TASLAK – hekim onayı bekliyor**.
 

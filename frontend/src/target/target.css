@@ -139,3 +139,5 @@
 }
 .target-table tr.is-info td { color: var(--pencil, #777); }
 .target-info-tag { padding: 0 6px; border-radius: 999px; background: var(--rule, #eee); color: var(--pencil, #555); font-size: 11px; }
+.target-confirm { padding: 12px; border: 1px solid #e0b860; border-radius: 10px; background: #fff8e6; font-size: 13px; }
+.target-confirm p { margin: 0 0 8px; }
