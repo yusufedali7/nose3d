@@ -6,7 +6,7 @@ type LandingPageProps = {
 }
 
 const STEPS = [
-  { no: '01', title: 'Üç fotoğraf çek', text: 'Önden ve iki yandan 45°.' },
+  { no: '01', title: 'Fotoğraflarını çek', text: 'Önden ve iki yandan 45°; istersen profil ve video.' },
   { no: '02', title: '3D modelin oluşsun', text: 'Yüzüne uyarlanmış, dokulu kafa.' },
   { no: '03', title: 'Burnu düzenle', text: 'Milimetreyle değiştir, öncesiyle karşılaştır.' },
 ]
@@ -31,7 +31,7 @@ export default function LandingPage({ onStart }: LandingPageProps) {
           <div className="lp-hero-text">
             <span className="lp-kicker">3D burun simülasyonu</span>
             <h1>Ameliyattan önce, milimetresiyle gör.</h1>
-            <p className="lp-lead">Üç fotoğraftan yüzünüzün 3D modeli; burnu düzenleyin, öncesi ve sonrasını görün.</p>
+            <p className="lp-lead">Fotoğraflarınızdan yüzünüzün 3D modeli; burnu düzenleyin, öncesi ve sonrasını görün.</p>
             <div className="lp-actions">
               <button type="button" className="lp-btn lp-btn-red" onClick={onStart}>
                 Fotoğraflarını yükle <span aria-hidden="true">→</span>

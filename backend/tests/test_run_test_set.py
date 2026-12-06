@@ -255,3 +255,26 @@ def test_generic_names_end_to_end_run_never_skips(tmp_path, monkeypatch, capsys)
     assert rts.main([str(tmp_path / "in"), "--out", str(tmp_path / "out")]) == 0
     out = capsys.readouterr().out
     assert "BAŞARILI" in out and "dosya sırası" in out and (tmp_path / "out" / "kisi1" / "head.glb").exists()
+
+
+def test_pick_video_frames_front_and_sides():
+    # (yaw, keskinlik, yüz genişliği)
+    cands = [(-60.0, 10, 200), (-33.0, 10, 200), (-2.0, 10, 200), (1.5, 9, 200), (30.0, 10, 200), (62.0, 10, 200), (0.0, 1, 200)]
+    got = rts.pick_video_frames(cands, ["front", "right45", "left45"])
+    assert cands[got["front"]][0] == 1.5 or cands[got["front"]][0] == -2.0  # bulanık 0° kare elendi
+    assert cands[got["right45"]][0] == 30.0 and cands[got["left45"]][0] == -33.0
+    assert len(set(got.values())) == 3
+
+
+def test_pick_video_frames_narrow_yaw_uses_extreme_and_skips_missing_side():
+    cands = [(-5.0, 10, 200), (0.0, 10, 200), (6.0, 10, 200), (11.0, 10, 200)]
+    got = rts.pick_video_frames(cands, ["front", "right45", "left45"])
+    assert cands[got["front"]][0] == 0.0 and cands[got["right45"]][0] == 11.0
+    assert "left45" not in got  # −8° altı kare yok → uydurulmaz
+
+
+def test_pick_video_frames_front_prefers_level_head():
+    # (yaw, keskinlik, genişlik, pitch): 0° ama 16° aşağı bakan kare yerine 4° yaw, düz bakan kare
+    cands = [(0.0, 10, 200, 16.0), (4.0, 10, 200, 2.0), (35.0, 10, 200, 3.0), (-35.0, 10, 200, 3.0)]
+    got = rts.pick_video_frames(cands, ["front", "right45", "left45"])
+    assert got["front"] == 1

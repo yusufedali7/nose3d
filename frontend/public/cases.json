@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "about": "Doktorun önceki vakaları (demo, gerçek hasta verisi yok). Değerler araç kimlikleriyle: mm / derece / %. Yeni vaka için diziye bir nesne ekleyin.",
+  "cases": [
+    {
+      "id": "demo-hump",
+      "title": "Kemer alma",
+      "summary": "Burun sırtındaki kemer düzeltildi, uç üstü hafif çukurlaştırıldı.",
+      "sketch": "profile",
+      "changes": {
+        "dorsal_hump": -3,
+        "supratip": -1
+      }
+    },
+    {
+      "id": "demo-tip-lift",
+      "title": "Burun ucu kaldırma",
+      "summary": "Düşük burun ucu yukarı döndürüldü ve biraz öne alındı.",
+      "sketch": "profile",
+      "changes": {
+        "tip_rotation": 10,
+        "tip_projection": 1
+      }
+    },
+    {
+      "id": "demo-shorten",
+      "title": "Kısaltma ve kemer",
+      "summary": "Uzun burun kısaltıldı, kemer alındı, uç hafif kaldırıldı.",
+      "sketch": "profile",
+      "changes": {
+        "nose_length": -3,
+        "dorsal_hump": -2,
+        "tip_rotation": 6
+      }
+    },
+    {
+      "id": "demo-tip-narrow",
+      "title": "Uç inceltme",
+      "summary": "Geniş burun ucu inceltildi, kanatlar biraz toplandı.",
+      "sketch": "front",
+      "changes": {
+        "tip_width": -2,
+        "alar_flare": -1.5
+      }
+    },
+    {
+      "id": "demo-alar",
+      "title": "Kanat daraltma",
+      "summary": "Burun kanatlarının tabanı daraltıldı.",
+      "sketch": "front",
+      "changes": {
+        "alar_base_width": -3,
+        "alar_flare": -2
+      }
+    },
+    {
+      "id": "demo-deviation",
+      "title": "Eğrilik düzeltme",
+      "summary": "Yana eğik burun sırtı ortalandı ve hafif inceltildi.",
+      "sketch": "front",
+      "changes": {
+        "deviation": 70,
+        "dorsal_width": -0.5
+      }
+    }
+  ]
+}

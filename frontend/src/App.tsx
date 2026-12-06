@@ -9,7 +9,13 @@ import { displayToolUnit, getDefaultToolValues, NOSE_VIEWS, parseNoseRegions } f
 import type { NoseRegions, NoseTool, NoseView } from './tools/types'
 import { downloadChanges, downloadEditedGlb, downloadPlanPdf } from './export/exportTools'
 import type { ChangeEntry } from './export/exportTools'
+import PatientNotice from './auth/PatientNotice'
+import { ROLE_LABEL } from './auth/role'
+import type { Role } from './auth/role'
+import './auth/auth.css'
 import ChatPanel from './chat/ChatPanel'
+import CaseGallery, { ReferenceCard } from './cases/CaseGallery'
+import type { DemoCase } from './cases/demoCases'
 import './workspace.css'
 
 type WorkspaceMode = 'edit' | 'side' | 'wipe'
@@ -89,7 +95,12 @@ function Icon({ name }: { name: 'undo' | 'reset' | 'download' | 'plus' }) {
   )
 }
 
-function App() {
+type AppProps = {
+  role: Role
+  onSignOut: () => void
+}
+
+function App({ role, onSignOut }: AppProps) {
   const [model, setModel] = useState<ReconstructResult | null>(null)
   const [regions, setRegions] = useState<NoseRegions | null>(null)
   const [regionsError, setRegionsError] = useState('')
@@ -104,6 +115,7 @@ function App() {
   const [viewerIssue, setViewerIssue] = useState('')
   const [exportMessage, setExportMessage] = useState('')
   const [regionsLoading, setRegionsLoading] = useState(false)
+  const [referenceCase, setReferenceCase] = useState<DemoCase | null>(null)
   const viewerRef = useRef<ViewerHandle | null>(null)
   const workspaceStartedAt = useRef(0)
 
@@ -214,6 +226,34 @@ function App() {
     setExportMessage('')
   }
 
+  /** Seçilen referans vakanın değerlerini modele uygular (araç sınırına kısıtlar; geri alınabilir). */
+  function applyReference() {
+    if (!referenceCase || !regions) return
+    const next = { ...toolValues }
+    let clamped = false
+    let applied = 0
+    for (const tool of regions.tools) {
+      const target = referenceCase.changes[tool.id]
+      if (target === undefined) continue
+      const value = Math.min(tool.max, Math.max(tool.min, target))
+      if (value !== target) clamped = true
+      if (next[tool.id] !== value) {
+        next[tool.id] = value
+        addHistory(tool.id, value)
+      }
+      applied += 1
+    }
+    if (applied === 0) {
+      setExportMessage('Referanstaki araçlar bu modelde bulunamadı.')
+      return
+    }
+    setUndoStack((stack) => [...stack, toolValues])
+    setToolValues(next)
+    setExportMessage(clamped
+      ? `“${referenceCase.title}” uygulandı; bazı değerler bu modelin sınırına göre kısıtlandı.`
+      : `“${referenceCase.title}” uygulandı. Geri al ile eski hâline dönebilirsiniz.`)
+  }
+
   function startNewModel() {
     if (history.length > 0 && !window.confirm('Yeni model açılırsa bu oturumdaki düzenlemeler temizlenecek. Devam edilsin mi?')) return
     setModel(null)
@@ -283,8 +323,9 @@ function App() {
             <button type="button" className={workspaceMode === 'wipe' ? 'is-active' : ''} onClick={() => setWorkspaceMode('wipe')}>Perde</button>
           </nav>
         )}
-        {model && (
-          <div className="header-actions">
+        <div className="header-actions">
+          {model && (
+            <>
             <div className="workspace-summary">
               <span className="ready-dot" />
               <span className="model-id">Model hazır · <span className="num">{formatNumber(model.elapsed_ms)} ms</span></span>
@@ -302,13 +343,35 @@ function App() {
               <Icon name="plus" />
               Yeni model
             </button>
+            </>
+          )}
+          <div className="session-actions">
+            <span className="role-chip">{ROLE_LABEL[role]}</span>
+            <button
+              type="button"
+              className="session-button"
+              onClick={() => {
+                if (history.length > 0 && !window.confirm('Çıkış yapılırsa bu oturumdaki düzenlemeler temizlenecek. Devam edilsin mi?')) return
+                onSignOut()
+              }}
+            >
+              Çıkış
+            </button>
           </div>
-        )}
+        </div>
       </header>
 
       <main className="app-main">
         {!model ? (
-          <UploadScreen onModelReady={onModelReady} />
+          role === 'patient' ? (
+            <div className="upload-with-notice">
+              <PatientNotice />
+              <UploadScreen onModelReady={onModelReady} />
+              <CaseGallery selectedId={referenceCase?.id ?? null} onSelect={setReferenceCase} />
+            </div>
+          ) : (
+            <UploadScreen onModelReady={onModelReady} />
+          )
         ) : (
           <section className={`workspace mode-${workspaceMode}`}>
             {/* Çerçevesiz sahne: model sıcak degrade zeminde, kontroller üstünde yüzer */}
@@ -351,6 +414,14 @@ function App() {
                     <span key={tool.id}>{tool.label_tr} <span className="num">{formatToolValue(tool, toolValues[tool.id])}</span></span>
                   ))}
                 </div>
+              )}
+              {role === 'patient' && referenceCase && (
+                <ReferenceCard
+                  item={referenceCase}
+                  canApply={Boolean(regions) && canEdit && !MOCK_MODE}
+                  onApply={applyReference}
+                  onClear={() => setReferenceCase(null)}
+                />
               )}
               {MOCK_MODE && <span className="mock-preview-note">Mock mod · örnek şekil kullanılıyor</span>}
             </div>

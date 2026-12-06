@@ -89,3 +89,15 @@ Hazır (eğitilmiş) burun bölütleme modelleri — eğitim yapmadan burun mask
 |---|---|---|
 | face-parsing (SegFormer, CelebAMask-HQ) | https://huggingface.co/jonathandinu/face-parsing | etiket 2 = burun; lisans SegFormer kodu + CelebAMask-HQ ile uyumlu → ticari değil |
 | BiSeNet face parsing (LiteRT) | https://huggingface.co/litert-community/BiSeNet-Face-Parsing-LiteRT | kart MIT; ağırlıklar CelebAMask-HQ ile eğitilmiş → veri lisansı ticari değil |
+
+## RealDenseFace (isteğe bağlı yoğun fit, NOSE3D_DENSE=1)
+Hazır model (MIT kod+ağırlık, eğitim yok). Dosyalar `backend/assets/rdf/` altına (git'e girmez):
+
+```
+mkdir -p backend/assets/rdf
+curl -L -o backend/assets/rdf/vits.pth         https://huggingface.co/LinzhouLi/RealDenseFace/resolve/main/weights/realdenseface/vits.pth
+curl -L -o backend/assets/rdf/flame_assets.npz https://huggingface.co/LinzhouLi/RealDenseFace/resolve/main/weights/flame/flame_assets.npz
+pip install timm
+```
+sha256: vits.pth `9644fb9c…99ea15c`, flame_assets.npz `922cb76f…51589151dd3` (HF `checksums.sha256`).
+Lisans notu: ağırlıklar Ava-256 (CC BY-NC) ile eğitilmiş ve DINOv3 omurgası içerir; kullanım kararı takımda.

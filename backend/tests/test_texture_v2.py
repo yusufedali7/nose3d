@@ -163,3 +163,31 @@ def test_unseen_nostril_texels_take_neighbouring_front_colour_not_fixed_dark():
     assert near.sum() > 20 and far.sum() > 20
     assert np.abs(tex[near].astype(float) - FRONT).max() <= 25, "görülen kenara bitişik texel ön renk almadı"
     assert np.abs(tex[far].astype(float) - NOSTRIL_RGB).max() <= 3
+
+
+def test_nostril_cavity_flat_mesh_has_none_and_old_behaviour_kept():
+    """Düz ızgarada çukur yok → boş küme; bake_texture eski davranışla (hata vermeden) çalışır."""
+    import numpy as np
+    from app.texture import nostril_cavity_vertices
+
+    n = 12
+    xs, ys = np.meshgrid(np.linspace(-0.02, 0.02, n), np.linspace(-0.02, 0.02, n))
+    v = np.stack([xs.ravel(), ys.ravel(), np.zeros(n * n)], 1)
+    f = np.array([[i * n + j, i * n + j + 1, (i + 1) * n + j] for i in range(n - 1) for j in range(n - 1)]
+                 + [[i * n + j + 1, (i + 1) * n + j + 1, (i + 1) * n + j] for i in range(n - 1) for j in range(n - 1)])
+    assert not nostril_cavity_vertices(v, f, np.arange(len(v))).any()
+
+
+def test_nostril_cavity_finds_pit():
+    import numpy as np
+    from app.texture import nostril_cavity_vertices
+
+    n = 21
+    xs, ys = np.meshgrid(np.linspace(-0.02, 0.02, n), np.linspace(-0.02, 0.02, n))
+    z = -0.006 * np.exp(-((xs - 0.006) ** 2 + ys ** 2) / (2 * 0.002 ** 2))  # 6 mm derin, x=+6 mm çukur
+    v = np.stack([xs.ravel(), ys.ravel(), z.ravel()], 1)
+    idx = lambda i, j: i * n + j  # noqa: E731
+    f = np.array([[idx(i, j), idx(i, j + 1), idx(i + 1, j)] for i in range(n - 1) for j in range(n - 1)]
+                 + [[idx(i, j + 1), idx(i + 1, j + 1), idx(i + 1, j)] for i in range(n - 1) for j in range(n - 1)])
+    cav = nostril_cavity_vertices(v, f, np.arange(len(v)))
+    assert cav.any() and np.abs(v[cav, 0] - 0.006).max() < 0.006

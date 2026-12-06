@@ -16,10 +16,13 @@ Durum tarihi: 5 Ara 2026, akşam. `main` = `a-fitting` = e06aed7 (PR #16). Backe
 |---|---|---|
 | `NOSE3D_FIT_PRESET` | `ava256` | `ava256`: λ_β 1e-5, 100 bileşen, burun ×8, göz/ağız ×1. `legacy`: 1e-4, 300 bileşen, ×3, ×2. 16 Ava256 deneğinde 5 katlı CV ile seçildi: burun hatası 4.91 → 3.85 mm, > 0.3 mm kötüleşen 2/16. |
 | `NOSE3D_ALAR_FLARE_MM` | `1.0` | Fit kanatları dar çıkarıyor. Sabit kaydırma kitleye bağlı (Ava256 denekleri hedef kullanıcılarımızdan farklı), bu yüzden CV'de hâlâ yardım eden en küçük değer seçildi: kanat hatası \|5.4\| → \|4.5\| mm, kötüleşen 1/16. |
+| `NOSE3D_LMK_CORRECTION` | paketteki `app/lmk_correction.json` (`off` → kapalı) | MediaPipe noktası ile FLAME embedding noktası arasındaki sistematik kayma, Ava256'nın 36 deneğinden; yalnızca denekler arasında tutarlı 40 landmark (τ=1, α=1). 6 katlı CV: burun 3.81 → 3.45 mm, yüz 3.62 → 3.36 mm; kötüleşen 3/36 (> 0.1 mm 1, > 0.3 mm 0). p01–p06, p08 renderlarında (`debug/lmk_on_off/`) kimse belirgin kötü değil; px hatası her görünümde 0.3–1.7 px artar (beklenen: model noktaları MediaPipe'tan bilerek uzaklaşır). |
 | `NOSE3D_VIDEO_FIT_WEIGHT` | `0.25` | Bonus için. p05'te ön ve ±45 fotoğraf px hatası 0.06–0.21 düştü, left90 +0.13 px arttı, şekil farkı ≤ 1.3 mm. Daha yüksek ağırlıkta left90 daha çok bozuluyor (1.0'da +0.42). |
 | `NOSE3D_VIDEO_TEXTURE_WEIGHT` | `0` | p05 videosu 352×624 ve sıkıştırılmış. Dokuya katılınca ±45 ve yan görünümde dikiş, çift ağız köşesi ve bulanıklık oluştu. |
 
-Ava256 lisansı CC BY-NC 4.0. Yalnızca değerlendirme/kalibrasyon için kullanıldı, depoda yok (`data/benchmark/`, gitignore'da).
+Ava256 lisansı CC BY-NC 4.0. Veri depoda yok (`data/benchmark/`, gitignore'da).
+
+Landmark correction: 40 averaged landmark offsets derived from Ava256 (CC BY-NC 4.0) — non-commercial; can be switched off with NOSE3D_LMK_CORRECTION=off. CV result: nose 3.81 → 3.45 mm, face 3.62 → 3.36 mm (36 subjects).
 
 ## Benchmark sonuçları (Ava256, 16 denek; 6 doğrulama + 10 eğitim bölümü)
 
@@ -93,6 +96,7 @@ Betikler `backend/tools/experiments/` altında. Her betiğin işi ve sonucu klas
 | `tuning/` | Hiperparametre ızgarası (`tune.py`; sonuçlar `debug/experiments/tune_results.json`), 5 katlı CV (`cv.py`), shrinkage ve denek tabloları (`final_tables.py`), p01–p04 burun renderları |
 | `ab/ab_preset.py` | p01–p04 legacy vs ava256: px hatası, mm ölçüler, render sayfaları |
 | `video/` | p05 fotoğraf vs fotoğraf+video (`ab_video.py`), fit ağırlığı taraması (`sweep.py`), 1080p süre testi (`budget.py`) |
+| `lmk_corr/` | Landmark düzeltmesi: Ava256 ofsetleri + yayılım + 6 katlı CV (`lmk_corr.py`), bizim kişilerde etki (`our_people.py`); sonuç `README.md` |
 | `nose_tri/`, `profile90/`, `edges45/`, `width/` | Başarısız burun yöntemleri ve kanat genişliği denemeleri |
 
 Debug çıktıları (`debug/`, gitignore'da; yüz içerir):
