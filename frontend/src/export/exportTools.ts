@@ -4,6 +4,21 @@ import type { Object3D } from 'three'
 import { displayToolUnit } from '../tools/types'
 import type { NoseRegions } from '../tools/types'
 import { buildChangesJson } from '../lib/noseTools'
+import type { TargetMeta } from '../target/TargetPanel'
+
+const METRIC_LABELS: Record<string, string> = {
+  nasofrontal_angle: 'nazofrontal açı', nasolabial_angle: 'nazolabial açı', goode_ratio: 'Goode oranı',
+  hump_ratio: 'kemer oranı', length_ratio: 'uzunluk oranı', alar_intercanthal: 'kanat/göz içi',
+  tip_alar_ratio: 'uç/kanat', deviation_ratio: 'uç sapması',
+}
+
+/** Hedefe benzet özeti (referans fotoğrafın kendisi ASLA eklenmez). */
+function targetSummary(meta: TargetMeta): string {
+  const mode = meta.mode === 'photo'
+    ? `örnek fotoğraf, güç %${Math.round((meta.strength ?? 0) * 100)}`
+    : `referans aralıkları (${meta.preset === 'male' ? 'erkek' : 'kadın'})`
+  return `Hedef modu: ${mode}; ölçümler: ${meta.metrics_used.map((id) => METRIC_LABELS[id] ?? id).join(', ') || '—'}`
+}
 
 const EMPTY_REGIONS: NoseRegions = { version: 1, units: 'meters', vertex_count: 5023, landmarks: {}, tools: [] }
 
@@ -28,13 +43,17 @@ export function downloadChanges(
   regions: NoseRegions | null,
   values: Record<string, number>,
   history: ChangeEntry[],
+  target: TargetMeta | null = null,
 ) {
   const edits: Record<string, number> = {}
   for (const tool of regions?.tools ?? []) {
     const value = values[tool.id]
     if (value !== undefined && value !== tool.default) edits[tool.id] = value
   }
-  const content = buildChangesJson(modelId, regions ?? EMPTY_REGIONS, edits, history)
+  const content = {
+    ...buildChangesJson(modelId, regions ?? EMPTY_REGIONS, edits, history),
+    ...(target ? { target } : {}),
+  }
   saveBlob(
     new Blob([JSON.stringify(content, null, 2)], { type: 'application/json' }),
     `nose3d-${modelId}-changes.json`,
@@ -65,6 +84,7 @@ export function downloadPlanPdf(
   values: Record<string, number>,
   regions: NoseRegions | null,
   screenshot: string | null,
+  target: TargetMeta | null = null,
 ) {
   const document = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
   document.setFont('helvetica', 'bold')
@@ -90,6 +110,11 @@ export function downloadPlanPdf(
     document.text(`${tool.label_tr}: ${value} ${displayToolUnit(tool.unit)}`, 14, y)
     y += 6
     if (y > 265) break
+  }
+
+  if (target) {
+    document.setFontSize(9)
+    document.text(document.splitTextToSize(targetSummary(target), 182), 14, Math.min(y + 4, 268))
   }
 
   document.setFontSize(9)

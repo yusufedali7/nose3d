@@ -23,7 +23,9 @@ Bu yüzden nose ve texture fit çerçevesinde çalışır, metrik ölçek yalnı
 from __future__ import annotations
 
 import inspect
+import json
 import logging
+import re
 import os
 import secrets
 import time
@@ -33,7 +35,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from fastapi import FastAPI, File, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
@@ -42,7 +44,7 @@ from . import export as export_mod
 from . import fit as fit_mod
 from . import flame_model
 from . import landmarks as landmarks_mod
-from . import dense_fit, nose_refine, nose_regions, scale, texture, texture_fill, video_frames
+from . import dense_fit, nose_metrics, nose_refine, nose_regions, scale, target, texture, texture_fill, video_frames
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 ASSETS_DIR = BACKEND_DIR / "assets"
@@ -435,6 +437,8 @@ async def reconstruct(
             regions = _attempt("nose_regions.build_nose_regions", warnings, nose_regions.build_nose_regions, vertices, np.asarray(flame.faces))
         if regions is None or _attempt("export.write_nose_regions", warnings, export_mod.write_nose_regions, regions, out_dir / "nose_regions.json") is None:
             export_mod.write_nose_regions(_stub_regions(), out_dir / "nose_regions.json")
+        if vertices is not None and regions is not None:  # "Hedefe benzet" için araçsız taban mesh (hata → yalnızca uyarı)
+            _attempt("target.save_base", warnings, np.save, out_dir / "base_vertices.npy", np.asarray(vertices, dtype=np.float64))
 
     resp = {
         "model_id": model_id,
@@ -446,6 +450,189 @@ async def reconstruct(
     }
     log.info("reconstruct %s elapsed_ms=%d steps_ms=%s", model_id, resp["elapsed_ms"], timer.steps_ms)
     return resp
+
+
+# ----------------------------------------------------------------------------- Hedefe benzet
+TARGET_ENABLED = os.environ.get("NOSE3D_TARGET_ENABLED", "1") != "0"
+# Örnek fotoğraf modu: hedef fotoğraflar /reconstruct'ın fit + ölçek adımlarından geçer, ölçümler hedef MESH'ten alınır
+# (tek fotoğraftan MediaPipe ölçümü kullanılmaz). Kapatmak: NOSE3D_TARGET_PHOTO=0.
+TARGET_PHOTO_ENABLED = os.environ.get("NOSE3D_TARGET_PHOTO", "1") != "0"
+PHOTO_DISABLED_TR = "Örnek fotoğraf modu bu sunucuda kapalı."
+TARGET_REQUIRED_VIEWS = ("front", "right45", "left45")
+
+
+def _target_mesh(images: dict[str, np.ndarray], warnings: list[str]) -> np.ndarray:
+    """Hedef fotoğraflardan FLAME mesh: /reconstruct ile AYNI adımlar (landmark → fit → yoğun fit → ölçek tahmini →
+    burun iyileştirme → metrik ölçek). Doku ve dışa aktarma yok; diske hiçbir şey yazılmaz (debug_dir=None)."""
+    models = app.state.models
+    flame, lm = models.get("flame"), models.get("landmarks")
+    if flame is None or lm is None:
+        raise HTTPException(503, "Yüz modeli yüklenemedi; sunucu yöneticisine haber verin.")
+    dets = {}
+    for view, img in images.items():
+        det = _attempt(f"target.landmarks[{view}]", warnings, lm.detect, img)
+        if det is not None:
+            dets[view] = det
+    if "front" not in dets:
+        raise HTTPException(422, "Hedef ön fotoğrafında yüz bulunamadı.")
+    fit_detections = _a_func(fit_mod, "fit_detections", warnings)
+    fit = _attempt("target.fit", warnings, fit_detections, flame, dets, debug_dir=None, images=images) if fit_detections else None
+    if fit is None:
+        raise HTTPException(422, "Hedef fotoğraflardan model oluşturulamadı.")
+    if dense_fit.ENABLED:
+        dense = _attempt("target.dense_fit", warnings, dense_fit.refit, flame, dets, images, fit)
+        fit = dense if dense is not None else fit
+    vertices = np.asarray(fit.vertices, dtype=np.float64)
+    metric_scale = None
+    ipd = _mesh_ipd(flame, vertices)
+    if ipd:
+        est = _attempt("target.scale", warnings, scale.estimate_scale, dets["front"].points478, ipd)
+        metric_scale = est.scale if est is not None else None
+    nose_mask = (getattr(flame, "masks", None) or {}).get("nose")
+    extra = {"dets": dets} if "dets" in inspect.signature(nose_refine.refine_nose).parameters else {}
+    refined = _attempt("target.nose_refine", warnings, nose_refine.refine_nose, flame, fit, images, nose_mask, **extra)
+    if refined is not None:
+        vertices = np.asarray(refined, dtype=np.float64)
+    if metric_scale is not None:
+        vertices = scale.apply_scale(vertices, metric_scale)
+    return vertices
+REFERENCES_PATH = Path(__file__).with_name("aesthetic_references.json")
+_MODEL_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def _load_base(model_id: str) -> tuple[np.ndarray, dict]:
+    """OUTPUTS_DIR/<model_id>: base_vertices.npy (yoksa obj/head.obj, sonra head.glb'nin ilk 5023 vertex'i) + nose_regions.json."""
+    if not _MODEL_ID.match(model_id or ""):
+        raise HTTPException(404, "Model bulunamadı.")
+    d = OUTPUTS_DIR / model_id
+    regions_path = d / "nose_regions.json"
+    if not regions_path.exists():
+        raise HTTPException(404, "Model bulunamadı. Lütfen modeli yeniden oluşturun.")
+    regions = json.loads(regions_path.read_text(encoding="utf-8"))
+    if not regions.get("tools"):
+        raise HTTPException(404, "Bu modelde burun araçları yok; hedefe benzetme yapılamaz.")
+    V = None
+    if (d / "base_vertices.npy").exists():
+        V = np.load(d / "base_vertices.npy")
+    elif (d / "obj" / "head.obj").exists():  # eski modeller: OBJ'de v satırları FLAME sırasında
+        rows = [ln.split()[1:4] for ln in (d / "obj" / "head.obj").read_text(encoding="utf-8").splitlines() if ln.startswith("v ")]
+        V = np.asarray(rows, dtype=np.float64)
+    elif (d / "head.glb").exists():  # GLB: ilk 5023 vertex FLAME sırası (dikiş kopyaları sonra)
+        mesh = export_mod.trimesh.load(d / "head.glb", force="mesh", process=False)
+        V = np.asarray(mesh.vertices, dtype=np.float64)[:5023]
+    if V is None or V.shape != (5023, 3):
+        raise HTTPException(404, "Bu modelin taban mesh'i bulunamadı (eski veya örnek model). Lütfen modeli yeniden oluşturun.")
+    return V, regions
+
+
+def _reference_ranges(preset: str) -> tuple[dict[str, tuple[float, float]], list[dict]]:
+    """Hedefe katılan aralıklar ("hedef": true) + tüm aralıkların bilgisi (hedef dışı olanlar nedeniyle)."""
+    doc = json.loads(REFERENCES_PATH.read_text(encoding="utf-8"))
+    p = doc["presets"].get(preset)
+    if p is None:
+        raise HTTPException(400, "Geçersiz ön ayar (female veya male olmalı).")
+    ranges = {k: (float(v["lo"]), float(v["hi"])) for k, v in p["metrics"].items()
+              if k in nose_metrics.ALL_METRICS and v.get("hedef", True)}
+    info = [{"id": k, "lo": v["lo"], "hi": v["hi"], "unit": v["unit"], "source": v["source"], "durum": v["durum"],
+             "onaylayan": v.get("onaylayan", ""), "hedef": bool(v.get("hedef", True)),
+             "hedef_disi_neden": v.get("hedef_disi_neden", "")} for k, v in p["metrics"].items()]
+    return ranges, info
+
+
+@app.post("/target")
+async def target_match(
+    model_id: str = Form(...),
+    mode: str = Form(...),
+    strength: float = Form(0.7),
+    preset: str = Form("female"),
+    current_values: str = Form("{}"),
+    consent: bool = Form(False),
+    front: UploadFile | None = File(None),
+    right45: UploadFile | None = File(None),
+    left45: UploadFile | None = File(None),
+    right90: UploadFile | None = File(None),
+    left90: UploadFile | None = File(None),
+) -> dict:
+    """Hedefe benzet: araç değerleri TASLAĞI döner, hiçbir şey uygulanmaz/saklanmaz.
+
+    mode=photo: hedef için ön + sağ 45° + sol 45° (profiller isteğe bağlı). Fotoğraflar ve hedef mesh YALNIZCA bellekte
+    işlenir: diske yazılmaz, loglanmaz; yüz tanıma/kimlik tespiti yapılmaz, yalnızca burun ölçümleri kullanılır.
+    """
+    if not TARGET_ENABLED:
+        raise HTTPException(404, "Not Found")
+    if mode not in ("photo", "reference"):
+        raise HTTPException(400, "mode 'photo' veya 'reference' olmalı.")
+    if mode == "photo" and not TARGET_PHOTO_ENABLED:
+        raise HTTPException(501, PHOTO_DISABLED_TR)
+    if not nose_metrics.face_anchors_ready():  # TASLAK: face_anchors doğrulanana kadar net hata
+        raise HTTPException(501, nose_metrics.NOT_READY_TR)
+    try:
+        current = {str(k): float(v) for k, v in json.loads(current_values or "{}").items()}
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(400, "current_values geçerli bir JSON nesnesi olmalı.") from None
+    t0 = time.perf_counter()
+    base, regions = _load_base(model_id)
+    problem = target.Problem(base, regions, current)
+    warnings: list[str] = []
+    used: dict = {"mode": mode}
+
+    if mode == "reference":
+        ranges, info = _reference_ranges(preset)
+        # Bu modelde güvenilmez ölçülen ölçüm (ör. alın profili burun kökünden önde değil) hedefe katılmaz.
+        current_mesh = nose_regions.apply_tools(base, regions, dict(zip(problem.ids, map(float, problem.x0))))
+        unreliable = {k: m.reason for k, m in nose_metrics.from_mesh(current_mesh).items() if not m.reliable}
+        excluded = {r["id"]: r["hedef_disi_neden"] for r in info if not r["hedef"]}
+        for k, reason in unreliable.items():
+            if k in ranges:
+                ranges.pop(k)
+                excluded[k] = reason
+                warnings.append(reason)
+        result = target.solve(problem, ranges=ranges)
+        by_id = {r["id"]: r for r in info}
+        for row in result["metrics"]:  # hedef dışı ölçümler: bilgi olarak aralıkla birlikte, nedeniyle
+            if row["id"] in excluded:
+                row["range"] = [by_id[row["id"]]["lo"], by_id[row["id"]]["hi"]]
+                row["excluded"] = excluded[row["id"]]
+        if not ranges:
+            warnings.append("Bu ön ayarda araç değiştiren ölçüm yok; ölçümler yalnızca bilgi olarak gösteriliyor.")
+        used |= {"preset": preset, "references": info}
+    else:
+        if not consent:
+            raise HTTPException(400, "Fotoğrafları kullanma hakkınız olduğunu onaylamanız gerekiyor.")
+        uploads = {"front": front, "right45": right45, "left45": left45, "right90": right90, "left90": left90}
+        if any(uploads[v] is None for v in TARGET_REQUIRED_VIEWS):
+            raise HTTPException(400, "Hedef için ön, sağ 45° ve sol 45° fotoğraf gerekir (profiller isteğe bağlı).")
+        images, unreadable = await _read_images(uploads)  # yalnızca bellekte
+        if unreadable:
+            raise HTTPException(400, "Okunamayan hedef fotoğrafı: " + ", ".join(unreadable) + ". JPG veya PNG yükleyin.")
+        fit_warnings: list[str] = []
+        target_V = _target_mesh(images, fit_warnings)
+        del images
+        if fit_warnings:
+            log.warning("target fit: %d uyarı", len(fit_warnings))  # içerik loglanmaz
+        s = float(np.clip(strength, 0.0, 1.0))
+        current_mesh = nose_regions.apply_tools(base, regions, dict(zip(problem.ids, map(float, problem.x0))))
+        targets, excluded, tgt = target.mesh_targets(current_mesh, target_V, s)
+        del target_V
+        if not targets:
+            raise HTTPException(422, "Hedef modelde güvenilir ölçüm yok.")
+        result = target.solve(problem, targets=targets)
+        for row in result["metrics"]:
+            row["reference"] = round(float(tgt[row["id"]].value), 4)
+            if row["id"] in excluded:
+                row["excluded"] = excluded[row["id"]]
+        warnings += sorted(set(excluded.values()))
+        used |= {"strength": s, "source": "photos_reconstruction",
+                 "target_metrics": {k: m.as_dict() for k, m in tgt.items()}}
+
+    result["warnings"] = warnings + result["warnings"]
+    result["used"] = used
+    result["elapsed_ms"] = round((time.perf_counter() - t0) * 1000)
+    what = "seçilen referans aralıklarına" if mode == "reference" else "hedef fotoğraflardan oluşturulan modelin burun ölçümlerine"
+    result["notice"] = (f"Bu, {what} geometrik bir yaklaşımdır. Tıbbi öneri değildir; kemik, kıkırdak "
+                        "ve cilt yapınız sonucu belirler. Kararı hekiminizle verin.")
+    log.info("target %s mode=%s elapsed_ms=%d unreachable=%s", model_id, mode, result["elapsed_ms"], result["unreachable"])
+    return result
 
 
 def _video_views(data: bytes, out_dir: Path, models: dict, dets: dict):

@@ -1,0 +1,80 @@
+{
+  "about": "Burun ölçümleri için literatürde sık kullanılan REFERANS ARALIKLARI (nose_metrics.py tanımlarıyla). Hepsi TASLAK: hekim onayı olmadan klinik amaçla kullanılmaz. Kaynağından emin olunmayan ölçüm (hump_ratio, length_ratio, alar_intercanthal, tip_alar_ratio, deviation_ratio) bilerek EKLENMEDİ; aralığı olmayan ölçüm Mod B'de hedefe katılmaz. \"hedef\": false olan ölçüm Mod B'de araç değiştirmez (yalnızca bilgi); nedeni \"hedef_disi_neden\" alanında.",
+  "presets": {
+    "female": {
+      "label": "Kadın",
+      "metrics": {
+        "nasofrontal_angle": {
+          "lo": 115,
+          "hi": 130,
+          "unit": "deg",
+          "note": "Glabella–nasion doğrusu ile nasion→rhinion (sırt teğeti) arasındaki açı; nasion ve glabella profilden dinamik.",
+          "source": "Powell N, Humphreys B. Proportions of the Aesthetic Face. New York: Thieme-Stratton; 1984.",
+          "onaylayan": "",
+          "durum": "TASLAK - hekim onayı bekliyor",
+          "hedef": false,
+          "hedef_disi_neden": "Ortalama FLAME kafasında güvenilir ölçülemedi: alın profilinde burun kökünden (dinamik nasion) önde nokta yok (6 Aralık 2026). Tanım doğrulanana kadar araç değiştirmez; ölçülebildiği modelde bilgi olarak gösterilir."
+        },
+        "nasolabial_angle": {
+          "lo": 95,
+          "hi": 110,
+          "unit": "deg",
+          "note": "Kolumella teğeti (subnasale→kolumella) ile subnasale→labrale superius arasındaki açı; kadınlarda sık atıf yapılan aralık. Birincil kaynak hekimce doğrulanmalı.",
+          "source": "Sık atıf yapılan klinik aralık; genel aralık 90–120° için: Powell N, Humphreys B. Proportions of the Aesthetic Face. Thieme; 1984.",
+          "onaylayan": "",
+          "durum": "TASLAK - hekim onayı bekliyor",
+          "hedef": true
+        },
+        "goode_ratio": {
+          "lo": 0.55,
+          "hi": 0.6,
+          "unit": "ratio",
+          "note": "Goode: pronasale'nin nasion–alar kıvrım doğrusuna dik uzaklığı / nasion→pronasale.",
+          "source": "Goode RL yöntemi; Powell N, Humphreys B. Proportions of the Aesthetic Face. Thieme; 1984.",
+          "onaylayan": "",
+          "durum": "TASLAK - hekim onayı bekliyor",
+          "hedef": false,
+          "hedef_disi_neden": "Ortalama FLAME kafasında 0,664 çıktı (aralık 0,55–0,60; ±0,03 doğrulama ölçütü dışında). Olası neden: alar kıvrım anchor'ının (2058/3093) yüz–kanat oluğuna göre konumu doğrulanmadı; 1,3 mm fark ≈ 0,03. Doğrulanana kadar araç değiştirmez, bilgi olarak gösterilir."
+        }
+      }
+    },
+    "male": {
+      "label": "Erkek",
+      "metrics": {
+        "nasofrontal_angle": {
+          "lo": 115,
+          "hi": 130,
+          "unit": "deg",
+          "note": "Glabella–nasion doğrusu ile nasion→rhinion (sırt teğeti) arasındaki açı; nasion ve glabella profilden dinamik.",
+          "source": "Powell N, Humphreys B. Proportions of the Aesthetic Face. New York: Thieme-Stratton; 1984.",
+          "onaylayan": "",
+          "durum": "TASLAK - hekim onayı bekliyor",
+          "hedef": false,
+          "hedef_disi_neden": "Ortalama FLAME kafasında güvenilir ölçülemedi: alın profilinde burun kökünden (dinamik nasion) önde nokta yok (6 Aralık 2026). Tanım doğrulanana kadar araç değiştirmez; ölçülebildiği modelde bilgi olarak gösterilir."
+        },
+        "nasolabial_angle": {
+          "lo": 90,
+          "hi": 95,
+          "unit": "deg",
+          "note": "Kolumella teğeti (subnasale→kolumella) ile subnasale→labrale superius arasındaki açı; erkeklerde sık atıf yapılan aralık. Birincil kaynak hekimce doğrulanmalı.",
+          "source": "Sık atıf yapılan klinik aralık; genel aralık 90–120° için: Powell N, Humphreys B. Proportions of the Aesthetic Face. Thieme; 1984.",
+          "onaylayan": "",
+          "durum": "TASLAK - hekim onayı bekliyor",
+          "hedef": false,
+          "hedef_disi_neden": "Ortalama FLAME kafasında 114,4° çıktı (aralık 90–95°; ±5° doğrulama ölçütünün 19° dışında). Ortalama kafa cinsiyete özgü değil; kadın aralığına (95–110°) yakın. Bu ön ayarda araç değiştirmez, bilgi olarak gösterilir."
+        },
+        "goode_ratio": {
+          "lo": 0.55,
+          "hi": 0.6,
+          "unit": "ratio",
+          "note": "Goode: pronasale'nin nasion–alar kıvrım doğrusuna dik uzaklığı / nasion→pronasale.",
+          "source": "Goode RL yöntemi; Powell N, Humphreys B. Proportions of the Aesthetic Face. Thieme; 1984.",
+          "onaylayan": "",
+          "durum": "TASLAK - hekim onayı bekliyor",
+          "hedef": false,
+          "hedef_disi_neden": "Ortalama FLAME kafasında 0,664 çıktı (aralık 0,55–0,60; ±0,03 doğrulama ölçütü dışında). Olası neden: alar kıvrım anchor'ının (2058/3093) yüz–kanat oluğuna göre konumu doğrulanmadı; 1,3 mm fark ≈ 0,03. Doğrulanana kadar araç değiştirmez, bilgi olarak gösterilir."
+        }
+      }
+    }
+  }
+}

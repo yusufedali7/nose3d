@@ -16,6 +16,8 @@ import './auth/auth.css'
 import ChatPanel from './chat/ChatPanel'
 import CaseGallery, { ReferenceCard } from './cases/CaseGallery'
 import type { DemoCase } from './cases/demoCases'
+import TargetPanel, { DOCTOR_ONLY_TR, PHOTO_ENABLED, TARGET_DISABLED_REASON, TARGET_ENABLED } from './target/TargetPanel'
+import type { TargetMeta, TargetMode } from './target/TargetPanel'
 import './workspace.css'
 
 type WorkspaceMode = 'edit' | 'side' | 'wipe'
@@ -116,6 +118,9 @@ function App({ role, onSignOut }: AppProps) {
   const [exportMessage, setExportMessage] = useState('')
   const [regionsLoading, setRegionsLoading] = useState(false)
   const [referenceCase, setReferenceCase] = useState<DemoCase | null>(null)
+  const [targetOpen, setTargetOpen] = useState<TargetMode | null>(null)
+  const [previewValues, setPreviewValues] = useState<Record<string, number> | null>(null)
+  const [targetMeta, setTargetMeta] = useState<TargetMeta | null>(null)
   const viewerRef = useRef<ViewerHandle | null>(null)
   const workspaceStartedAt = useRef(0)
 
@@ -172,6 +177,9 @@ function App({ role, onSignOut }: AppProps) {
     setExportMessage('')
     setHistory([])
     setUndoStack([])
+    setTargetOpen(null)
+    setPreviewValues(null)
+    setTargetMeta(null)
     workspaceStartedAt.current = Date.now()
     if (MOCK_MODE) {
       setRegions(MOCK_REGIONS)
@@ -261,12 +269,15 @@ function App({ role, onSignOut }: AppProps) {
     setToolValues({})
     setHistory([])
     setUndoStack([])
+    setTargetOpen(null)
+    setPreviewValues(null)
+    setTargetMeta(null)
   }
 
   function exportJson() {
     if (!model) return
     try {
-      downloadChanges(model.model_id, regions, toolValues, history)
+      downloadChanges(model.model_id, regions, toolValues, history, targetMeta)
       setExportMessage('Değişiklik JSON’u indirildi.')
     } catch {
       setExportMessage('Değişiklik JSON’u indirilemedi.')
@@ -296,7 +307,7 @@ function App({ role, onSignOut }: AppProps) {
         setExportMessage('PDF paftası için 3D görüntüsü henüz hazır değil.')
         return
       }
-      downloadPlanPdf(model.model_id, toolValues, regions, screenshot)
+      downloadPlanPdf(model.model_id, toolValues, regions, screenshot, targetMeta)
       setExportMessage('Simülasyon paftası PDF olarak indirildi.')
     } catch {
       setExportMessage('PDF paftası oluşturulamadı. Görüntüyü yeniden yükleyip tekrar deneyin.')
@@ -373,10 +384,24 @@ function App({ role, onSignOut }: AppProps) {
             <UploadScreen onModelReady={onModelReady} />
           )
         ) : (
-          <section className={`workspace mode-${workspaceMode}`}>
+          <section className={`workspace mode-${previewValues ? 'side' : workspaceMode}${role === 'doctor' ? ' has-target-launch' : ''}`}>
             {/* Çerçevesiz sahne: model sıcak degrade zeminde, kontroller üstünde yüzer */}
             <div className="workspace-stage">
-              {workspaceMode === 'edit' ? (
+              {previewValues ? (
+                <CompareView
+                  modelUrl={modelUrl}
+                  placeholder={MOCK_MODE}
+                  regions={regions}
+                  view={view}
+                  defaultValues={toolValues}
+                  values={previewValues}
+                  mode="side"
+                  showMeasurements={showMeasurements}
+                  showDifference={showDifference}
+                  viewerRef={viewerRef}
+                  onCapability={onCapability}
+                />
+              ) : workspaceMode === 'edit' ? (
                 <Viewer
                   ref={viewerRef}
                   modelUrl={modelUrl}
@@ -403,7 +428,8 @@ function App({ role, onSignOut }: AppProps) {
                   onCapability={onCapability}
                 />
               )}
-              {workspaceMode === 'edit' && (
+              {previewValues && <p className="target-preview-banner">Önizleme: hedef taslağı (henüz uygulanmadı)</p>}
+              {workspaceMode === 'edit' && !previewValues && (
                 <p className="figure-label">
                   <b>Şekil {NOSE_VIEWS.findIndex((preset) => preset.id === view) + 1}</b> — {FIGURE_TITLES[view]}
                 </p>
@@ -491,6 +517,20 @@ function App({ role, onSignOut }: AppProps) {
               </div>
             )}
 
+            {/* Hedefe benzet: DENEYSEL, yalnızca doktor rolü (hasta rolünde düğme yok) */}
+            {role === 'doctor' && <span className="target-launch-wrap" title={TARGET_ENABLED ? undefined : TARGET_DISABLED_REASON}>
+              <button
+                type="button"
+                className="target-launch"
+                disabled={!TARGET_ENABLED || !regions || regions.tools.length === 0 || MOCK_MODE}
+                aria-describedby={TARGET_ENABLED ? undefined : 'target-disabled-reason'}
+                onClick={() => setTargetOpen(targetOpen ? null : PHOTO_ENABLED ? 'photo' : 'reference')}
+              >
+                Hedefe benzet <span className="target-badge target-badge-exp">Deneysel</span>
+                <small>{!TARGET_ENABLED ? 'Kapalı' : PHOTO_ENABLED ? 'Örnek fotoğrafa veya referans aralıklarına göre taslak' : 'Referans aralıklarına göre taslak'}</small>
+              </button>
+              {!TARGET_ENABLED && <span id="target-disabled-reason" className="sr-only">{TARGET_DISABLED_REASON}</span>}
+            </span>}
             <ToolPanel
               regions={regions}
               values={toolValues}
@@ -502,7 +542,44 @@ function App({ role, onSignOut }: AppProps) {
         )}
       </main>
       <footer className="app-footer">Bu araç tıbbi karar yerine geçmez.</footer>
-      <ChatPanel regions={model ? regions : null} values={toolValues} modelId={model?.model_id} onFocusView={setView} />
+      {model && role === 'doctor' && (
+        <TargetPanel
+          open={targetOpen}
+          apiBase={API_BASE_URL}
+          modelId={model.model_id}
+          regions={regions}
+          values={toolValues}
+          canEdit={canEdit && !MOCK_MODE}
+          onTabChange={setTargetOpen}
+          onClose={() => setTargetOpen(null)}
+          onPreview={setPreviewValues}
+          onSetTool={(toolId, value) => {
+            const tool = regions?.tools.find((t) => t.id === toolId)
+            if (tool) changeTool(tool, value)
+          }}
+          onUndo={undoChange}
+          onApplied={setTargetMeta}
+        />
+      )}
+      <ChatPanel
+        regions={model ? regions : null}
+        values={toolValues}
+        modelId={model?.model_id}
+        canEdit={Boolean(model && regions) && canEdit && !MOCK_MODE}
+        onFocusView={setView}
+        onSetTool={(toolId, value) => {
+          const tool = regions?.tools.find((t) => t.id === toolId)
+          if (tool) changeTool(tool, value)
+        }}
+        onUndo={undoChange}
+        onReset={resetTools}
+        onOpenTarget={(mode) => {
+          if (role !== 'doctor') return DOCTOR_ONLY_TR
+          if (!TARGET_ENABLED || (mode === 'photo' && !PHOTO_ENABLED)) return '"Hedefe benzet"in bu modu şu anda kapalı.'
+          if (model && regions && !MOCK_MODE) setTargetOpen(mode)
+          return null
+        }}
+      />
     </div>
   )
 }
