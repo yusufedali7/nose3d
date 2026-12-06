@@ -30,6 +30,7 @@ export const TOOL_INFO: Record<string, { label: string; unit: 'mm' | 'deg' | '%'
   supratip: { label: 'Uç üstü çukurluğu', unit: 'mm' },
 }
 
+/** Yedek liste: public/cases.json okunamazsa kullanılır (asıl kaynak JSON dosyasıdır). */
 export const DEMO_CASES: DemoCase[] = [
   {
     id: 'demo-hump',
@@ -81,4 +82,37 @@ export function formatCaseValue(toolId: string, value: number): string {
   const body = Math.abs(value).toFixed(unit === 'mm' ? 1 : 0).replace('.', ',')
   const sign = value < 0 ? '−' : value > 0 && unit !== '%' ? '+' : ''
   return unit === 'deg' ? `${sign}${body}°` : `${sign}${body} ${unit}`
+}
+
+/** public/cases.json'daki bir girdiyi doğrular; bilinmeyen araç, sayı olmayan değer veya eksik alan varsa atılır. */
+export function parseCases(raw: unknown): DemoCase[] {
+  const list = (raw && typeof raw === 'object' && Array.isArray((raw as { cases?: unknown }).cases)) ? (raw as { cases: unknown[] }).cases : []
+  const out: DemoCase[] = []
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue
+    const c = item as Record<string, unknown>
+    if (typeof c.id !== 'string' || typeof c.title !== 'string' || typeof c.summary !== 'string') continue
+    if (c.sketch !== 'profile' && c.sketch !== 'front') continue
+    if (!c.changes || typeof c.changes !== 'object') continue
+    const changes: Record<string, number> = {}
+    let ok = true
+    for (const [k, v] of Object.entries(c.changes as Record<string, unknown>)) {
+      if (!(k in TOOL_INFO) || typeof v !== 'number' || !Number.isFinite(v)) { ok = false; break }
+      changes[k] = v
+    }
+    if (ok && Object.keys(changes).length > 0) out.push({ id: c.id, title: c.title, summary: c.summary, sketch: c.sketch, changes })
+  }
+  return out
+}
+
+/** Vakaları public/cases.json'dan yükler; olmazsa DEMO_CASES. */
+export async function loadCases(url = '/cases.json'): Promise<DemoCase[]> {
+  try {
+    const res = await fetch(url, { cache: 'no-cache' })
+    if (!res.ok) return DEMO_CASES
+    const cases = parseCases(await res.json())
+    return cases.length > 0 ? cases : DEMO_CASES
+  } catch {
+    return DEMO_CASES
+  }
 }
