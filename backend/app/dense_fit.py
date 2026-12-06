@@ -59,7 +59,7 @@ USE_PROFILES = os.environ.get("NOSE3D_DENSE_PROFILES", "1") == "1"
 PNP_MIN_INLIER = 0.3
 # Yerel burun serbestliği: β fit'inden sonra yalnızca burun maskesindeki vertex'lere yumuşak/simetrik kayma (FLAME şekil
 # uzayı kemeri düzleştiriyor). Ağırlıklar mm² ölçeğinde; 0 = kapalı.
-W_LOCAL = float(os.environ.get("NOSE3D_DENSE_LOCAL", "5e-7"))  # Laplace ağırlığı; büyüdükçe daha düz (0 = kapalı). Ava 13 kişi: 1e-5 → 1e-6 iyileştirdi; 5e-7: profil fotoğraflarında kemer gerçeğe daha yakın, 2e-7 kanatta kırışık bırakır (6 Ara, yapay kişiler)
+W_LOCAL = float(os.environ.get("NOSE3D_DENSE_LOCAL", "7e-7"))  # Laplace ağırlığı; büyüdükçe daha düz (0 = kapalı). Ava 13 kişi: 1e-5 → 1e-6 iyileştirdi; 5e-7 kemeri artırdı ama burun ucunu sivri/köşeli yaptı (kişi 3), 2e-7 kanatta kırışık; 7e-7 uç yuvarlak kalır (6 Ara)
 LOCAL_MAG, LOCAL_SYM, LOCAL_STEPS = 0.05, 1.0, 200  # W_LOCAL'a göre oranlar  # profil kamerası: güvenli vertex'lerin en az bu oranı 4 px içinde oturmalı
 
 
