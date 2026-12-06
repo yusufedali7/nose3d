@@ -51,6 +51,13 @@ _CFG = {
     "vitb": None,  # vitb yapılandırması için resmî configs/model/vitb.yaml değerleri gerekir; şimdilik yalnızca vits
 }
 DENSE_VIEWS = ("front", "right45", "left45", "right90", "left90")
+PROFILE_VIEWS = ("right90", "left90")  # MediaPipe profilde çoğu zaman yüz bulamaz; yoğun ağ bulur → kamera PnP ile
+USE_PROFILES = os.environ.get("NOSE3D_DENSE_PROFILES", "1") == "1"
+PNP_MIN_INLIER = 0.3
+# Yerel burun serbestliği: β fit'inden sonra yalnızca burun maskesindeki vertex'lere yumuşak/simetrik kayma (FLAME şekil
+# uzayı kemeri düzleştiriyor). Ağırlıklar mm² ölçeğinde; 0 = kapalı.
+W_LOCAL = float(os.environ.get("NOSE3D_DENSE_LOCAL", "1e-6"))  # Laplace ağırlığı; büyüdükçe daha düz. Ava 13 kişi: 1e-6 en iyi (0 = kapalı)
+LOCAL_MAG, LOCAL_SYM, LOCAL_STEPS = 0.05, 1.0, 200  # W_LOCAL'a göre oranlar  # profil kamerası: güvenli vertex'lerin en az bu oranı 4 px içinde oturmalı
 
 
 def available() -> tuple[bool, str]:
@@ -141,7 +148,7 @@ def _bbox(det) -> np.ndarray:
 
 
 def solve(flame, outs: list[dict], init: list[dict], vis_edges_vertices: np.ndarray, steps=(STEPS_RIGID, STEPS_FULL),
-          nshape: int = SHAPE_COMPS, nexp: int = EXP_COMPS, w_depth: float = W_DEPTH):
+          nshape: int = SHAPE_COMPS, nexp: int = EXP_COMPS, w_depth: float = W_DEPTH, w_local: float | None = None):
     """Çok görünümlü yoğun fit. outs: görünüm başına DenseNet.infer çıktısı; init: {rvec, txy, z, f} başlangıç.
 
     Dönüş: (V (5023,3) göz-orta çerçevesi, β (300,), kamera R/t/f listesi, görünüm başına ort. px hata, ek bilgi)."""
@@ -168,13 +175,34 @@ def solve(flame, outs: list[dict], init: list[dict], vis_edges_vertices: np.ndar
     depth = T(np.stack([o["depth"] for o in outs])) if w_depth > 0 else None
     depth_var = depth.var(1).clamp_min(1e-8) if depth is not None else None
 
+    w_local = W_LOCAL if w_local is None else w_local
+    D = torch.nn.Parameter(torch.zeros(5023, 3, device=dev))  # yerel burun kayması (metre)
+    lmask = torch.zeros(5023, 1, device=dev)
+    nose_edges = mirror = None
+    if w_local > 0 and getattr(flame, "masks", None) and "nose" in flame.masks:
+        nose = np.asarray(flame.masks["nose"])
+        fcn = np.asarray(flame.faces)
+        inside = np.zeros(5023, bool); inside[nose] = True
+        e = np.concatenate([fcn[:, [0, 1]], fcn[:, [1, 2]], fcn[:, [2, 0]]])
+        border = np.unique(e[inside[e[:, 0]] != inside[e[:, 1]]].ravel())
+        m = inside.copy(); m[border] = False  # sınır sabit: yüzle dikişsiz
+        ring = np.unique(e[m[e[:, 0]] != m[e[:, 1]]].ravel())
+        mval = m.astype(np.float32); mval[np.intersect1d(ring, np.flatnonzero(m))] = 0.5  # ikinci halka yarım
+        lmask = T(mval[:, None])
+        ne = e[inside[e[:, 0]] & inside[e[:, 1]]]
+        nose_edges = torch.as_tensor(ne, device=dev).long()
+        Tv = flame.v_template.detach().cpu().numpy().reshape(-1, 3)
+        from scipy.spatial import cKDTree
+        mirror = torch.as_tensor(nose[cKDTree(Tv[nose]).query(Tv[nose] * [-1, 1, 1])[1]], device=dev).long()
+        nose_t = torch.as_tensor(nose, device=dev).long()
+
     def forward():
         b = beta.clone()
         b[:, nshape:] = 0
         e = expc.clone()
         e[:, nexp:] = 0
         V = flame(shape=b.expand(n, -1), expression=e)
-        V = V - flame.eye_midpoint(V)[:, None]
+        V = V - flame.eye_midpoint(V)[:, None] + (D * lmask)[None]
         R = flip @ fit_mod._rodrigues(rvec)
         t = torch.cat([txy, torch.exp(log_z)[:, None]], 1)
         Xc = torch.einsum("nij,npj->npi", R, V) + t[:, None]
@@ -207,6 +235,12 @@ def solve(flame, outs: list[dict], init: list[dict], vis_edges_vertices: np.ndar
             a = (w * (z - zm) * (depth - dm)).sum(1, keepdim=True) / (w * (z - zm).square()).sum(1, keepdim=True).clamp_min(1e-12)
             res = (depth - dm) - a * (z - zm)
             data = data + w_depth * ((w * res.square()).sum(1) / ws[:, 0] / depth_var).sum()
+        if nose_edges is not None and D.requires_grad and D.abs().sum() > 0:
+            Dm = D * lmask * 1000.0  # mm
+            lap = (Dm[nose_edges[:, 0]] - Dm[nose_edges[:, 1]]).square().sum(-1).mean()
+            mag = Dm[nose_t].square().sum(-1).mean()
+            sym = (Dm[nose_t] - Dm[mirror] * torch.tensor([-1.0, 1.0, 1.0], device=dev)).square().sum(-1).mean()
+            reg = reg + w_local * (lap + LOCAL_MAG * mag + LOCAL_SYM * sym)
         return data + reg, err2, w
 
     def stage(params, k):
@@ -221,11 +255,15 @@ def solve(flame, outs: list[dict], init: list[dict], vis_edges_vertices: np.ndar
     stage([{"params": [rvec], "lr": 0.02}, {"params": [txy], "lr": 0.003}, {"params": [log_z], "lr": 0.02}, {"params": [log_f], "lr": 0.01}], steps[0])
     stage([{"params": [rvec], "lr": 0.005}, {"params": [txy], "lr": 0.001}, {"params": [log_z], "lr": 0.005}, {"params": [log_f], "lr": 0.003},
            {"params": [beta], "lr": 0.05}, {"params": [expc], "lr": 0.05}], steps[1])
+    if nose_edges is not None:  # yerel burun aşaması: β, ifade ve kameralar sabit; yalnızca burun kayması
+        with torch.no_grad():
+            D.add_(1e-6)  # sıfırdan ayır (reg koşulu)
+        stage([{"params": [D], "lr": 2e-4}], LOCAL_STEPS)
     with torch.no_grad():
         b = beta.clone()
         b[:, nshape:] = 0
         V = flame(shape=b)
-        V = (V - flame.eye_midpoint(V)[:, None])[0]
+        V = (V - flame.eye_midpoint(V)[:, None])[0] + D * lmask
         _, P, _, R, t = forward()
         _, err2, w = loss()
         px = [float(err2[i][w[i] > 0].sqrt().mean()) if (w[i] > 0).any() else float("inf") for i in range(n)]
@@ -235,6 +273,22 @@ def solve(flame, outs: list[dict], init: list[dict], vis_edges_vertices: np.ndar
 
 
 _NET: dict[str, DenseNet] = {}
+
+
+def _profile_init(net: "DenseNet", img: np.ndarray, V0: np.ndarray, focal: float | None):
+    """MediaPipe'sız profil görünümü: tüm görüntü kutusundan ağ çıktısı + temel mesh ile PnP kamera. Olmazsa None."""
+    H, W = img.shape[:2]
+    o = net.infer(img, np.array([0, 0, W, H], np.float32), refine=3)  # ağ kutuyu kendisi yüze daraltır
+    ok = o["xy_lv"] <= np.percentile(o["xy_lv"], 40)
+    f = float(focal) if focal else 1.2 * max(H, W)
+    K = np.array([[f, 0, W / 2], [0, f, H / 2], [0, 0, 1]], float)
+    found, rv, tv, inl = cv2.solvePnPRansac(np.ascontiguousarray(V0[ok]), np.ascontiguousarray(o["xy"][ok], dtype=np.float64), K, None,
+                                           reprojectionError=4.0, iterationsCount=300)
+    if not found or inl is None or len(inl) < PNP_MIN_INLIER * ok.sum() or float(tv.ravel()[2]) <= 0:
+        log.warning("profil kamerası bulunamadı (inlier %s/%d)", 0 if inl is None else len(inl), ok.sum())
+        return None, None
+    R_cv = cv2.Rodrigues(rv)[0]
+    return o, {"rvec": Rotation.from_matrix(fit_mod.FLIP @ R_cv).as_rotvec(), "txy": tv.ravel()[:2], "z": float(tv.ravel()[2]), "f": f}
 
 
 def get_net(flame) -> DenseNet:
@@ -266,13 +320,24 @@ def refit(flame, dets: dict, images: dict, base) -> object | None:
         outs.append(o)
         cam = base.cameras[v]
         init.append({"rvec": Rotation.from_matrix(fit_mod.FLIP @ cam.R).as_rotvec(), "txy": cam.t[:2], "z": float(cam.t[2]), "f": cam.focal})
+    sizes = {v: tuple(images[v].shape[:2]) for v in views}
+    if USE_PROFILES:  # MediaPipe'ın bulamadığı profil fotoğrafları (gerçek 90° sırt çizgisi burada)
+        V0 = np.asarray(base.vertices, float)
+        for v in PROFILE_VIEWS:
+            if v in views or v not in images or images[v] is None:
+                continue
+            same = [base.cameras[u].focal for u in views if u in base.cameras and sizes[u] == tuple(images[v].shape[:2])]
+            o, ini = _profile_init(net, images[v], V0, same[0] if same else None)
+            if o is not None:
+                views.append(v); outs.append(o); init.append(ini); sizes[v] = tuple(images[v].shape[:2])
+                log.info("yoğun fit: %s profili eklendi (MediaPipe'sız, PnP kamera)", v)
     t_inf = time.perf_counter() - t0
     V, beta, cams, px, info = solve(flame, outs, init, net.key)
-    face_w = float(np.median([np.ptp(dets[v].points478[:, 0]) for v in views]))
+    face_w = float(np.median([np.ptp(dets[v].points478[:, 0]) for v in views if v in dets]))
     if not np.isfinite(V).all() or np.linalg.norm(beta[:SHAPE_COMPS]) > MAX_BETA_NORM or float(np.mean(px)) > MAX_PX_FRAC * face_w:
         log.warning("yoğun fit reddedildi (|β|=%.1f, px=%.1f, yüz=%.0f px): temel fit korunuyor", np.linalg.norm(beta[:SHAPE_COMPS]), np.mean(px), face_w)
         return None
-    cameras = {v: fit_mod.Camera(R, t, f, tuple(dets[v].image_size)) for v, (R, t, f) in zip(views, cams)}
+    cameras = {v: fit_mod.Camera(R, t, f, sizes[v]) for v, (R, t, f) in zip(views, cams)}
     cameras = {**{v: c for v, c in base.cameras.items() if v not in cameras}, **cameras}  # fit'e girmeyen görünümler temel kamerada kalır
     eyes = None
     if getattr(flame, "masks", None):
