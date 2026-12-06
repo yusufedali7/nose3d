@@ -121,6 +121,8 @@ function App({ role, onSignOut }: AppProps) {
   const [targetOpen, setTargetOpen] = useState<TargetMode | null>(null)
   const [previewValues, setPreviewValues] = useState<Record<string, number> | null>(null)
   const [targetMeta, setTargetMeta] = useState<TargetMeta | null>(null)
+  /** Son uygulanan referans: araçların uygulamadan önceki (before) ve sonraki (after) değerleri. */
+  const [referenceApply, setReferenceApply] = useState<{ caseId: string; before: Record<string, number>; after: Record<string, number> } | null>(null)
   const viewerRef = useRef<ViewerHandle | null>(null)
   const workspaceStartedAt = useRef(0)
 
@@ -180,6 +182,7 @@ function App({ role, onSignOut }: AppProps) {
     setTargetOpen(null)
     setPreviewValues(null)
     setTargetMeta(null)
+    setReferenceApply(null)
     workspaceStartedAt.current = Date.now()
     if (MOCK_MODE) {
       setRegions(MOCK_REGIONS)
@@ -238,28 +241,53 @@ function App({ role, onSignOut }: AppProps) {
   function applyReference() {
     if (!referenceCase || !regions) return
     const next = { ...toolValues }
+    const before: Record<string, number> = {}
+    const after: Record<string, number> = {}
     let clamped = false
-    let applied = 0
     for (const tool of regions.tools) {
       const target = referenceCase.changes[tool.id]
       if (target === undefined) continue
       const value = Math.min(tool.max, Math.max(tool.min, target))
       if (value !== target) clamped = true
+      before[tool.id] = toolValues[tool.id] ?? tool.default
+      after[tool.id] = value
       if (next[tool.id] !== value) {
         next[tool.id] = value
         addHistory(tool.id, value)
       }
-      applied += 1
     }
-    if (applied === 0) {
+    if (Object.keys(after).length === 0) {
       setExportMessage('Referanstaki araçlar bu modelde bulunamadı.')
       return
     }
     setUndoStack((stack) => [...stack, toolValues])
     setToolValues(next)
+    setReferenceApply({ caseId: referenceCase.id, before, after })
     setExportMessage(clamped
       ? `“${referenceCase.title}” uygulandı; bazı değerler bu modelin sınırına göre kısıtlandı.`
-      : `“${referenceCase.title}” uygulandı. Geri al ile eski hâline dönebilirsiniz.`)
+      : `“${referenceCase.title}” uygulandı.`)
+  }
+
+  /** Referans hâlâ modelde mi? (Geri al / elle değiştirme sonrası kendiliğinden "uygulanmadı" olur.) */
+  const referenceApplied = Boolean(
+    referenceCase && referenceApply && referenceApply.caseId === referenceCase.id &&
+    Object.entries(referenceApply.after).every(([id, value]) => toolValues[id] === value),
+  )
+
+  /** Yalnızca referansın değiştirdiği araçları uygulamadan önceki değerlerine döndürür; diğer düzenlemeler kalır. */
+  function revertReference() {
+    if (!referenceApply || !referenceApplied) return
+    const next = { ...toolValues }
+    for (const [id, value] of Object.entries(referenceApply.before)) {
+      if (next[id] !== value) {
+        next[id] = value
+        addHistory(id, value)
+      }
+    }
+    setUndoStack((stack) => [...stack, toolValues])
+    setToolValues(next)
+    setReferenceApply(null)
+    setExportMessage('Referans geri çekildi; diğer düzenlemeleriniz korundu.')
   }
 
   function startNewModel() {
@@ -272,6 +300,7 @@ function App({ role, onSignOut }: AppProps) {
     setTargetOpen(null)
     setPreviewValues(null)
     setTargetMeta(null)
+    setReferenceApply(null)
   }
 
   function exportJson() {
@@ -445,7 +474,9 @@ function App({ role, onSignOut }: AppProps) {
                 <ReferenceCard
                   item={referenceCase}
                   canApply={Boolean(regions) && canEdit && !MOCK_MODE}
+                  applied={referenceApplied}
                   onApply={applyReference}
+                  onRevert={revertReference}
                   onClear={() => setReferenceCase(null)}
                 />
               )}
@@ -506,13 +537,13 @@ function App({ role, onSignOut }: AppProps) {
               </div>
             </div>
 
-            {(exportMessage || regionsError || modelUrlError || regionsLoading || viewerIssue || model.warnings.length > 0) && (
+            {/* Sunucu uyarıları (model.warnings) yükleme ekranında gösterildi; burada tekrar listelenmez. */}
+            {(exportMessage || regionsError || modelUrlError || regionsLoading || viewerIssue) && (
               <div className="workspace-notices" role="status">
                 {regionsLoading && <p>Burun araçları yükleniyor…</p>}
                 {regionsError && <p className="notice-warning">{regionsError}</p>}
                 {modelUrlError && <p className="notice-warning">{modelUrlError}</p>}
                 {viewerIssue && !regionsError && <p className="notice-warning">{viewerIssue}</p>}
-                {model.warnings.map((warning, index) => <p className="notice-warning" key={`${warning}-${index}`}>{warning}</p>)}
                 {exportMessage && <p>{exportMessage}</p>}
               </div>
             )}

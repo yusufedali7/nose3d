@@ -12,7 +12,16 @@ export interface DemoCase {
   summary: string
   sketch: CaseSketch
   changes: Record<string, number>
+  /** Doktorun gerçek öncesi/sonrası fotoğrafları (public/cases/… — git'e girmez). Öncelik 1. */
+  photos?: { before: string; after: string }
+  /** Uygulamada üretilmiş dokulu 3D kafa (ör. backend /outputs/<model_id>/…). Öncelik 2; yoksa ortalama örnek kafa. */
+  model?: { glb_url: string; nose_regions_url: string }
 }
+
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/+$/, '')
+
+/** Gerçek vakalar git'e girmeyen cases.local.json'da durur; yoksa depodaki demo cases.json okunur. */
+export const CASE_SOURCES = ['/cases.local.json', '/cases.json']
 
 /** Galeri, model yüklenmeden önce de araç adını ve birimini gösterebilsin diye. */
 export const TOOL_INFO: Record<string, { label: string; unit: 'mm' | 'deg' | '%' }> = {
@@ -100,19 +109,56 @@ export function parseCases(raw: unknown): DemoCase[] {
       if (!(k in TOOL_INFO) || typeof v !== 'number' || !Number.isFinite(v)) { ok = false; break }
       changes[k] = v
     }
-    if (ok && Object.keys(changes).length > 0) out.push({ id: c.id, title: c.title, summary: c.summary, sketch: c.sketch, changes })
+    if (ok && Object.keys(changes).length > 0) {
+      const item: DemoCase = { id: c.id, title: c.title, summary: c.summary, sketch: c.sketch, changes }
+      const photos = parsePhotos(c.photos)
+      if (photos) item.photos = photos
+      const model = parseModel(c.model_id, c.model)
+      if (model) item.model = model
+      out.push(item)
+    }
   }
   return out
 }
 
-/** Vakaları public/cases.json'dan yükler; olmazsa DEMO_CASES. */
-export async function loadCases(url = '/cases.json'): Promise<DemoCase[]> {
-  try {
-    const res = await fetch(url, { cache: 'no-cache' })
-    if (!res.ok) return DEMO_CASES
-    const cases = parseCases(await res.json())
-    return cases.length > 0 ? cases : DEMO_CASES
-  } catch {
-    return DEMO_CASES
+/** "photos": { "before": "/cases/x/once.jpg", "after": "/cases/x/sonra.jpg" } — ikisi de olmalı. */
+function parsePhotos(raw: unknown): DemoCase['photos'] {
+  if (!raw || typeof raw !== 'object') return undefined
+  const p = raw as Record<string, unknown>
+  return typeof p.before === 'string' && typeof p.after === 'string' && p.before && p.after
+    ? { before: p.before, after: p.after }
+    : undefined
+}
+
+/** "model_id": "20261206-…" (backend /outputs) veya "model": { "glb_url", "nose_regions_url" }. */
+function parseModel(modelId: unknown, raw: unknown): DemoCase['model'] {
+  if (typeof modelId === 'string' && /^[\w-]+$/.test(modelId)) {
+    return {
+      glb_url: `${API_BASE_URL}/outputs/${modelId}/head.glb`,
+      nose_regions_url: `${API_BASE_URL}/outputs/${modelId}/nose_regions.json`,
+    }
   }
+  if (!raw || typeof raw !== 'object') return undefined
+  const m = raw as Record<string, unknown>
+  return typeof m.glb_url === 'string' && typeof m.nose_regions_url === 'string'
+    ? { glb_url: m.glb_url, nose_regions_url: m.nose_regions_url }
+    : undefined
+}
+
+/**
+ * Vakaları sırayla CASE_SOURCES'tan yükler (ilk geçerli liste kazanır); hiçbiri olmazsa DEMO_CASES.
+ * Not: Vite, olmayan dosya için index.html döndürebilir; JSON okunamazsa sıradakine geçilir.
+ */
+export async function loadCases(sources = CASE_SOURCES): Promise<DemoCase[]> {
+  for (const url of sources) {
+    try {
+      const res = await fetch(url, { cache: 'no-cache' })
+      if (!res.ok) continue
+      const cases = parseCases(await res.json())
+      if (cases.length > 0) return cases
+    } catch {
+      // sıradaki kaynağa geç
+    }
+  }
+  return DEMO_CASES
 }
