@@ -112,6 +112,8 @@ def _openai_tools(s: Settings, system: str, messages: list[dict], tools: list[di
         "temperature": 0,
         "max_tokens": max_tokens,
     }
+    if s.provider == "gemini":  # complete() ile aynı: düşünme token'ları fonksiyon çağrısını kesmesin
+        payload["reasoning_effort"] = "none"
     r = httpx.post(f"{s.base_url}/chat/completions", json=payload, headers=headers, timeout=s.timeout_s)
     r.raise_for_status()
     data = r.json()
