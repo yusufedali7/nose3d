@@ -690,6 +690,48 @@ def _llm_available(settings: Settings) -> bool:
     return settings.provider != "mock" and (bool(settings.api_key) or settings.provider == "ollama")
 
 
+# Örnek vakayı uygulama: "kemer alma vakasını uygula", "burun ucu kaldırma gibi yap". Değerler vakanınkiyle aynıdır
+# (frontend "Referansı modelime uygula" ile aynı kural: mutlak değer, araç sınırına sıkıştırılır). Sistem vaka SEÇMEZ.
+_CASE_VERB = re.compile(r"(?<![a-z])(?:uygula\w*|yap\w*|benzet\w*|gibi|olsun|sec\w*|getir\w*|dene\w*)")
+_CASE_WORD = re.compile(r"(?<![a-z])(?:vaka\w*|ornek\w*|referans\w*)")
+
+
+def _case_words(title: str) -> list[str]:
+    return [w for w in re.findall(r"[a-z0-9]+", fold(title)) if len(w) >= 3 and w not in {"burun", "ve"}]
+
+
+def find_case(s: str, cases: list[dict]) -> dict | None:
+    """Mesajda adı geçen vaka (başlığın tamamı ya da anlamlı kelimelerinin hepsi) + uygulama fiili/vaka kelimesi."""
+    if not cases or not (_CASE_VERB.search(s) or _CASE_WORD.search(s)):
+        return None
+    if _numbers(s) and not _CASE_WORD.search(s):  # "kemeri 2 mm azalt, öyle yap" sayılı komuttur, vaka değil
+        return None
+    best, best_len = None, 0
+    for case in cases:
+        title = fold(str(case.get("title", "")))
+        words = _case_words(title)
+        if not title or not words:
+            continue
+        hit = title in s or all(re.search(r"(?<![a-z])" + re.escape(w[:max(4, len(w) - 3)]), s) for w in words)
+        if hit and len(title) > best_len:
+            best, best_len = case, len(title)
+    return best
+
+
+def apply_case(case: dict, specs: dict[str, ToolSpec]) -> EditResult:
+    ops = []
+    for tid, value in (case.get("changes") or {}).items():
+        if tid in specs and isinstance(value, (int, float)) and math.isfinite(value):
+            ops.append(Op(kind="set", tool=tid, mode="absolute", amount=float(value), unit=specs[tid].unit, signed=True))
+    title = str(case.get("title", "vaka"))
+    if not ops:
+        return EditResult(f"“{title}” vakasındaki araçlar bu modelde bulunamadı; bir şey değiştirmedim.", [])
+    result = apply_ops(ops, specs)
+    if result.actions:
+        result.answer = f"“{title}” vakası uygulandı:\n" + result.answer
+    return result
+
+
 def handle(message: str, model_context: dict | None, settings: Settings) -> EditResult | None:
     """Düzenleme komutuysa EditResult; değilse None (RAG akışı devam eder)."""
     s = fold(message)
@@ -700,6 +742,12 @@ def handle(message: str, model_context: dict | None, settings: Settings) -> Edit
         if not parse_specs(model_context):
             return EditResult(NO_MODEL, [])
         return EditResult(TARGET_TEXT[target_mode], [{"type": "open_target", "mode": target_mode}])
+    case = find_case(s, (model_context or {}).get("cases") or [])
+    if case is not None:
+        specs = parse_specs(model_context)
+        if not specs:
+            return EditResult(NO_MODEL, [])
+        return apply_case(case, specs)
     edit_like, ops = rule_parse(s)
     if not edit_like:
         return None
@@ -720,5 +768,5 @@ def summarize_for_log(result: EditResult) -> list[dict]:
     return [a for a in result.actions if a.get("type") != "focus_tool"]
 
 
-__all__ = ["handle", "rule_parse", "apply_ops", "parse_specs", "is_recommendation", "EditResult", "Op", "ToolSpec",
+__all__ = ["handle", "find_case", "apply_case", "rule_parse", "apply_ops", "parse_specs", "is_recommendation", "EditResult", "Op", "ToolSpec",
            "llm_parse", "summarize_for_log"]

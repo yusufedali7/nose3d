@@ -60,11 +60,19 @@ class ToolSpecIn(BaseModel):
     value: float | None = None
 
 
+class CaseIn(BaseModel):
+    """Doktorun örnek vakası (frontend public/cases.json): id, başlık ve araç değerleri."""
+    id: str = Field(max_length=80)
+    title: str = Field(max_length=120)
+    changes: dict[str, float] = Field(default_factory=dict)
+
+
 class ModelContext(BaseModel):
     model_id: str | None = None
     tools: dict[str, float] = Field(default_factory=dict)
     units: dict[str, str] = Field(default_factory=dict)
     tool_specs: list[ToolSpecIn] = Field(default_factory=list)
+    cases: list[CaseIn] = Field(default_factory=list, max_length=50)
 
 
 class ChatRequest(BaseModel):

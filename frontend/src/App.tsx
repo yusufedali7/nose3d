@@ -410,7 +410,10 @@ function App({ role, onSignOut }: AppProps) {
               <CaseGallery selectedId={referenceCase?.id ?? null} onSelect={setReferenceCase} />
             </div>
           ) : (
-            <UploadScreen onModelReady={onModelReady} />
+            <div className="upload-with-notice">
+              <UploadScreen onModelReady={onModelReady} />
+              <CaseGallery selectedId={referenceCase?.id ?? null} onSelect={setReferenceCase} audience="doctor" />
+            </div>
           )
         ) : (
           <section className={`workspace mode-${previewValues ? 'side' : workspaceMode}${role === 'doctor' ? ' has-target-launch' : ''}`}>
@@ -470,7 +473,7 @@ function App({ role, onSignOut }: AppProps) {
                   ))}
                 </div>
               )}
-              {role === 'patient' && referenceCase && (
+              {referenceCase && (
                 <ReferenceCard
                   item={referenceCase}
                   canApply={Boolean(regions) && canEdit && !MOCK_MODE}
