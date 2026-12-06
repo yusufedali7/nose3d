@@ -40,5 +40,12 @@
   3575,
   3552,
   3551
- ]
+ ],
+ "face_anchors": {
+  "glabella": 3572,
+  "labrale_superius": 3541,
+  "menton": 3414,
+  "endocanthion_l": 1369,
+  "endocanthion_r": 2518
+ }
 }

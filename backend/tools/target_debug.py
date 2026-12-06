@@ -1,8 +1,10 @@
 """Hedefe benzet doğrulama aracı (varlık gerektirir; çıktılar data/debug_target/ altına, git'e girmez).
 
-1) face_anchors: MediaPipe→FLAME gömme dosyasındaki (mediapipe_landmark_embedding.npz) barycentric eşleşmeden
-   glabella, menton, labrale_superius, endocanthion_l/r için FLAME vertex'i önerir (tahmin yok; gömmede olmayan
-   nokta "YOK" yazılır). --write ile nose_anchors.json'a "face_anchors" olarak yazar.
+1) face_anchors (ortalama FLAME kafasında, tahmin yok):
+   - labrale_superius, endocanthion_l/r: MediaPipe→FLAME gömmesinden (mediapipe_landmark_embedding.npz) barycentric
+     ağırlığı en büyük vertex.
+   - glabella, menton: gömmede yok → geometrik kural (geometric_face_anchors; kural docs/target_match.md'de).
+   --write ile nose_anchors.json'a "face_anchors" olarak yazar.
 2) Ortalama FLAME kafasında anchor + face_anchor noktalarını ön ve profil izdüşümde çizer → flame_front.png, flame_profile.png.
 3) Fotoğraflar (--photos klasör): MP_POINTS noktalarını adlarıyla çizer → <ad>_mp.png; 2B ölçümleri yazdırır.
 4) --model outputs/<id>: 3D ölçümlerle 2B ölçümleri karşılaştırır (tutarlılık raporu).
@@ -30,7 +32,9 @@ from app.flame_model import find_asset  # noqa: E402
 BACKEND = Path(__file__).resolve().parents[1]
 ASSETS = BACKEND / "assets"
 OUT = BACKEND.parent / "data" / "debug_target"
-FACE_MP = {"glabella": 9, "menton": 152, "labrale_superius": 0, "endocanthion_r": 133, "endocanthion_l": 362}
+FACE_MP = {"labrale_superius": 0, "endocanthion_r": 133, "endocanthion_l": 362}
+MIDLINE_FALLBACK_M = 0.002  # midline listesinde aday yoksa orta hat = |x| < 2 mm
+GLABELLA_BAND_M = (0.008, 0.025)  # nasion'un 8–25 mm yukarısı
 
 
 def face_anchor_candidates(faces: np.ndarray) -> dict[str, int | None]:
@@ -46,6 +50,24 @@ def face_anchor_candidates(faces: np.ndarray) -> dict[str, int | None]:
         tri = faces[face_idx[k]]
         out[name] = int(tri[int(np.argmax(bary[k]))])
     return out
+
+
+def _midline_candidates(V: np.ndarray, midline: list[int], keep) -> list[int]:
+    """Önce nose_anchors.json midline vertex'leri; koşulu sağlayan yoksa |x| < 2 mm olan tüm vertex'ler."""
+    c = [i for i in midline if keep(i)]
+    return c or [int(i) for i in np.where(np.abs(V[:, 0]) < MIDLINE_FALLBACK_M)[0] if keep(int(i))]
+
+
+def geometric_face_anchors(V: np.ndarray, doc: dict, face_mask: set[int], labrale_superius: int) -> dict[str, int]:
+    """glabella: orta hatta, nasion'un 8–25 mm yukarısındaki bantta en önde (max z) vertex.
+    menton: orta hatta, ağız altında (y < labrale superius) ve FLAME 'face' maskesinde en alt (min y) vertex.
+    Maske şartı: FLAME boyun içerir; maskesiz en alt orta hat noktası boyun tabanına düşer."""
+    A, mid = doc["anchors"], doc["midline"]
+    ny, ly = V[A["nasion"], 1], V[labrale_superius, 1]
+    lo, hi = GLABELLA_BAND_M
+    band = _midline_candidates(V, mid, lambda i: lo <= V[i, 1] - ny <= hi)
+    chin = _midline_candidates(V, mid, lambda i: V[i, 1] < ly and i in face_mask)
+    return {"glabella": max(band, key=lambda i: V[i, 2]), "menton": min(chin, key=lambda i: V[i, 1])}
 
 
 def draw_points(canvas_pts: dict[str, np.ndarray], cloud: np.ndarray, path: Path, size=900) -> None:
@@ -85,10 +107,19 @@ def main() -> None:
         V = (V - flame.eye_midpoint(V)[:, None])[0].numpy().astype(np.float64)
     faces = np.asarray(flame.faces)
     cand = face_anchor_candidates(faces)
-    print("face_anchors adayları (MediaPipe gömmesinden):", cand)
+    import pickle
+
+    with open(find_asset(ASSETS, "FLAME_masks.pkl"), "rb") as fh:
+        face_mask = set(np.asarray(pickle.load(fh, encoding="latin1")["face"]).tolist())
+    cand.update(geometric_face_anchors(V, nm.load_anchors(), face_mask, cand["labrale_superius"]))
+    assert V[cand["endocanthion_l"], 0] > 0 > V[cand["endocanthion_r"], 0], "+X = kişinin solu olmalı"
+    print("face_anchors (gömme + geometrik kural):", cand)
+    for k in ("glabella", "menton"):
+        print(f"  {k} {cand[k]}: {np.round(V[cand[k]] * 1000, 1)} mm; nasion'a göre dy "
+              f"{(V[cand[k], 1] - V[nm.load_anchors()['anchors']['nasion'], 1]) * 1000:+.1f} mm")
     if a.write and all(v is not None for v in cand.values()):
         doc = json.loads(nm.ANCHORS_PATH.read_text(encoding="utf-8"))
-        doc["face_anchors"] = cand
+        doc["face_anchors"] = {k: int(cand[k]) for k in nm.FACE_ANCHOR_NAMES}
         nm.ANCHORS_PATH.write_text(json.dumps(doc, indent=1), encoding="utf-8")
         nm.load_anchors.cache_clear()
         print("nose_anchors.json güncellendi")

@@ -52,7 +52,8 @@ interface ChatPanelProps {
   onSetTool?: (toolId: string, value: number) => void
   onUndo?: () => void
   onReset?: () => void
-  onOpenTarget?: (mode: 'photo' | 'reference') => void
+  /** Paneli açar; mod kapalıysa (ör. örnek fotoğraf) false döner ve kullanıcıya taslak olduğu söylenir. */
+  onOpenTarget?: (mode: 'photo' | 'reference') => boolean
 }
 
 const STARTERS_NO_MODEL = ['Burun estetiği nasıl bir ameliyat?', 'Fotoğrafı nasıl çekmeliyim?', 'Şişlik ne zaman iner?']
@@ -178,9 +179,15 @@ export default function ChatPanel({
       // Özellik kapalıysa (taslak) panel açılmaz, kullanıcıya bunu söyleriz.
       const openTarget = actions.find((a) => a.type === 'open_target')
       if (openTarget && (openTarget.mode === 'photo' || openTarget.mode === 'reference')) {
-        if (onOpenTarget) onOpenTarget(openTarget.mode)
-        else content = '"Hedefe benzet" şu anda taslak aşamasında ve henüz kullanılamıyor. Belirli bir değişikliği '
-          + 'görmek isterseniz "kemeri 2 mm azalt" gibi yazabilirsiniz.'
+        const opened = onOpenTarget ? onOpenTarget(openTarget.mode) : false
+        if (!opened && openTarget.mode === 'photo' && onOpenTarget) {
+          content = '"Hedefe benzet"in örnek fotoğraf modu, profil fotoğraflarından güvenilir ölçüm alınamadığı için '
+            + 'henüz taslak aşamasında. Referans aralıklarına göre bir taslak için "standartlara uydur" yazabilir ya da '
+            + '"kemeri 2 mm azalt" gibi belirli bir değişiklik isteyebilirsiniz.'
+        } else if (!opened) {
+          content = '"Hedefe benzet" şu anda taslak aşamasında ve henüz kullanılamıyor. Belirli bir değişikliği '
+            + 'görmek isterseniz "kemeri 2 mm azalt" gibi yazabilirsiniz.'
+        }
       }
       setMessages((m) => [...m, {
         role: 'assistant',

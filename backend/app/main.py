@@ -439,8 +439,11 @@ async def reconstruct(
     return resp
 
 
-# ----------------------------------------------------------------------------- Hedefe benzet (taslak)
+# ----------------------------------------------------------------------------- Hedefe benzet
 TARGET_ENABLED = os.environ.get("NOSE3D_TARGET_ENABLED", "1") != "0"
+# Örnek fotoğraf modu kapalı: MediaPipe 90° profilde yüz bulamıyor, 45° ne profil ne ön → profil ölçümü alınamıyor.
+TARGET_PHOTO_ENABLED = os.environ.get("NOSE3D_TARGET_PHOTO", "0") == "1"
+PHOTO_DISABLED_TR = "Örnek fotoğraf modu: profil fotoğraflarından güvenilir ölçüm alınamadığı için geliştiriliyor."
 REFERENCES_PATH = Path(__file__).with_name("aesthetic_references.json")
 _MODEL_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
@@ -501,6 +504,8 @@ async def target_match(
         raise HTTPException(404, "Not Found")
     if mode not in ("photo", "reference"):
         raise HTTPException(400, "mode 'photo' veya 'reference' olmalı.")
+    if mode == "photo" and not TARGET_PHOTO_ENABLED:
+        raise HTTPException(501, PHOTO_DISABLED_TR)
     if not nose_metrics.face_anchors_ready():  # TASLAK: face_anchors doğrulanana kadar net hata
         raise HTTPException(501, nose_metrics.NOT_READY_TR)
     try:
@@ -552,7 +557,8 @@ async def target_match(
     result["warnings"] = warnings + result["warnings"]
     result["used"] = used
     result["elapsed_ms"] = round((time.perf_counter() - t0) * 1000)
-    result["notice"] = ("Bu, fotoğraftaki burun oranlarına geometrik bir yaklaşımdır. Tıbbi öneri değildir; kemik, kıkırdak "
+    what = "seçilen referans aralıklarına" if mode == "reference" else "fotoğraftaki burun oranlarına"
+    result["notice"] = (f"Bu, {what} geometrik bir yaklaşımdır. Tıbbi öneri değildir; kemik, kıkırdak "
                         "ve cilt yapınız sonucu belirler. Kararı hekiminizle verin.")
     log.info("target %s mode=%s elapsed_ms=%d unreachable=%s", model_id, mode, result["elapsed_ms"], result["unreachable"])
     return result

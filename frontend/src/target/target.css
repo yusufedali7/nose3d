@@ -73,6 +73,10 @@
   cursor: pointer;
 }
 .target-tabs button.is-active { border-bottom-color: var(--accent, #0d530e); color: var(--ink, #1c2a1d); font-weight: 600; }
+.target-tab-wrap { flex: 1; display: flex; }
+.target-tab-wrap[title] { cursor: not-allowed; }
+.target-tab-wrap button { flex: 1; }
+.target-tabs button:disabled { opacity: 0.45; pointer-events: none; }
 
 .target-body { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; overflow-y: auto; }
 .target-form { display: flex; flex-direction: column; gap: 10px; }

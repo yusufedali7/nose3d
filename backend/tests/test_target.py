@@ -181,6 +181,7 @@ def client_with_stub(stub, tmp_path, monkeypatch):
 
     V, regions = stub
     monkeypatch.setattr(main, "OUTPUTS_DIR", tmp_path)
+    monkeypatch.setattr(main, "TARGET_PHOTO_ENABLED", True)  # foto modu varsayılan kapalı; mantığı yine test edilir
     d = tmp_path / "m1"
     d.mkdir()
     np.save(d / "base_vertices.npy", V)
@@ -244,6 +245,17 @@ def test_target_errors(client_with_stub, monkeypatch):
     assert c.post("/target", data={"model_id": "m1", "mode": "reference"}).status_code == 404
 
 
+def test_target_photo_mode_off_by_default(client_with_stub, monkeypatch):
+    c, _, main = client_with_stub
+    monkeypatch.setattr(main, "TARGET_PHOTO_ENABLED", False)
+    r = c.post("/target", data={"model_id": "m1", "mode": "photo", "consent": "true"},
+               files={"profile": ("a.png", _png(), "image/png")})
+    assert r.status_code == 501 and "geliştiriliyor" in r.json()["detail"]
+    r = c.post("/target", data={"model_id": "m1", "mode": "reference"})
+    assert r.status_code == 200 and "referans aralıklarına" in r.json()["notice"]
+    assert "Tıbbi öneri değildir" in r.json()["notice"]
+
+
 def test_target_not_ready_without_face_anchors(client_with_stub, monkeypatch):
     c, _, _ = client_with_stub
     doc = dict(nm.load_anchors())
@@ -279,12 +291,19 @@ def flame_head():
 
 @pytest.mark.skipif(not FLAME_READY, reason="FLAME varlıkları veya doğrulanmış face_anchors yok")
 def test_recovery_flame(flame_head):
+    """Gerçek kafa. (1) Yalnızca değiştirilen 3 araç serbestken araç değerleri geri gelmeli.
+    (2) 12 araç serbestken çözüm tek değil (12 araç, 8 ölçüm): araçlar birebir beklenmez, ÖLÇÜMLER hedefe ulaşmalı."""
     V, regions = flame_head
-    out = _recover(V, regions)
-    errs = {k: abs(out["tools"][k] - v) for k, v in TRUE.items()}
-    print("geri kazanım hatası:", errs, "ms:", out["ms"])
-    assert errs["dorsal_hump"] <= 0.5 and errs["alar_base_width"] <= 0.5 and errs["tip_rotation"] <= 2.0
-    assert out["ms"] < 2000
+    three = {**regions, "tools": [t for t in regions["tools"] if t["id"] in TRUE]}
+    out3 = _recover(V, three)
+    errs3 = {k: round(abs(out3["tools"][k] - v), 3) for k, v in TRUE.items()}
+    out12 = _recover(V, regions)
+    errs12 = {k: round(abs(out12["tools"][k] - v), 3) for k, v in TRUE.items()}
+    print("3 araç hata:", errs3, "ms:", out3["ms"], "| 12 araç hata:", errs12, "ms:", out12["ms"],
+          "residual:", out12["residual"])
+    assert errs3["dorsal_hump"] <= 0.5 and errs3["alar_base_width"] <= 0.5 and errs3["tip_rotation"] <= 2.0
+    assert out12["unreachable"] == [] and out12["residual"] < 0.1
+    assert out3["ms"] < 2000 and out12["ms"] < 2000
 
 
 @pytest.mark.skipif(not FLAME_READY, reason="FLAME varlıkları veya doğrulanmış face_anchors yok")
@@ -295,3 +314,22 @@ def test_flame_mean_metrics_plausible(flame_head):
     assert 70 < m["nasolabial_angle"].value < 140
     assert 0.3 < m["goode_ratio"].value < 0.9
     assert 0.6 < m["alar_intercanthal"].value < 1.6
+
+
+@pytest.mark.skipif(not FLAME_READY, reason="FLAME varlıkları veya doğrulanmış face_anchors yok")
+@pytest.mark.parametrize("preset", ["female", "male"])
+def test_reference_flame_lands_inside_and_is_stable(flame_head, preset):
+    """Gerçek kafa, Mod B: sonuç aralığın içinde; uygulanmış değerlerle ikinci hesap hiçbir aracı değiştirmez."""
+    from app.main import _reference_ranges
+
+    V, regions = flame_head
+    ranges, _ = _reference_ranges(preset)
+    out = target.solve(target.Problem(V, regions, {}), ranges=ranges)
+    assert out["unreachable"] == [] and out["ms"] < 2000
+    for row in out["metrics"]:
+        if row["used"]:
+            lo, hi = row["range"]
+            assert lo <= row["after"] <= hi, row
+    again = target.solve(target.Problem(V, regions, out["tools"]), ranges=ranges)
+    assert again["changed"] == {}
+

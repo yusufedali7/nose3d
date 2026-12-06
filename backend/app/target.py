@@ -1,7 +1,8 @@
 """Hedef çözücü: burun ölçümlerini bir hedefe yaklaştıran 12 araç değerini hesaplar (TASLAK; hiçbir şey uygulanmaz).
 
 Mod A (photo)    : hedef = mevcut + s·(referans − mevcut); referans = örnek fotoğraftan GÜVENİLİR ölçümler.
-Mod B (reference): ölçüm [lo, hi] içindeyse terim yok; dışındaysa en yakın sınır hedeftir (aralık = referans aralığı).
+Mod B (reference): ölçüm [lo, hi] içindeyse terim yok; dışındaysa aralığın biraz içi hedeftir (pay = TOL, en fazla
+                   aralığın %25'i). Tüm ölçümler aralıktaysa hiçbir araç değişmez (aralık = referans aralığı).
 
 Yöntem: araçlar neredeyse doğrusal → ölçüm Jacobian'ı J = ∂m/∂x sonlu farkla (apply_tools) bir kez hesaplanır,
 doğrusal model üzerinde scipy.optimize.least_squares (bounds = araç min/max) çözülür; çözümde bir kez yeniden
@@ -86,24 +87,32 @@ def solve(problem: Problem, targets: dict[str, float] | None = None,
     t_vec = np.array([float(targets[k]) if targets and k in targets else np.nan for k in ids])
     lo_vec = np.array([ranges[k][0] if ranges and k in ranges else -np.inf for k in ids])
     hi_vec = np.array([ranges[k][1] if ranges and k in ranges else np.inf for k in ids])
+    # Aralık modunda çözücü aralığın biraz İÇİNİ hedefler (pay = tolerans, en fazla aralığın %25'i): düzenlileştirme
+    # sonucu sınırın hemen dışına çekmesin; yoksa uygulanmış modelde ikinci hesap yine araç değiştirir.
+    tol_vec = np.array([TOL["deg" if nm.METRIC_INFO[k]["unit"] == "deg" else "ratio"] for k in ids])
+    margin = np.where(np.isfinite(hi_vec - lo_vec), np.minimum(tol_vec, 0.25 * (hi_vec - lo_vec)), 0.0)
+    lo_aim, hi_aim = lo_vec + margin, hi_vec - margin
 
-    def metric_residual(m: np.ndarray) -> np.ndarray:
+    def metric_residual(m: np.ndarray, aim: bool = False) -> np.ndarray:
         if targets:
             r = np.where(np.isnan(t_vec), 0.0, m - np.nan_to_num(t_vec))
         else:  # aralık: içindeyse 0, dışındaysa en yakın sınıra uzaklık (ikisinden biri her zaman 0)
-            r = np.maximum(lo_vec - m, 0.0) + np.maximum(m - hi_vec, 0.0)
+            lo, hi = (lo_aim, hi_aim) if aim else (lo_vec, hi_vec)
+            r = np.maximum(lo - m, 0.0) + np.maximum(m - hi, 0.0)
         return w * r / sigma
 
     def run(x_lin: np.ndarray, m_lin: np.ndarray, J_lin: np.ndarray, x_start: np.ndarray) -> np.ndarray:
         def fun(x):
             m = m_lin + J_lin @ (x - x_lin)
-            return np.concatenate([metric_residual(m), np.sqrt(LAMBDA) * (x - x0) / rng])
+            return np.concatenate([metric_residual(m, aim=True), np.sqrt(LAMBDA) * (x - x0) / rng])
 
-        return least_squares(fun, np.clip(x_start, problem.lo, problem.hi), bounds=(problem.lo, problem.hi),
+        # Başlangıç sınırın TAM üstündeyse (ör. deviation=0=min) trf ilk adımda duruyor: kesin içeriden başlat.
+        eps = 1e-6 * rng
+        return least_squares(fun, np.clip(x_start, problem.lo + eps, problem.hi - eps), bounds=(problem.lo, problem.hi),
                              method="trf", xtol=1e-10, ftol=1e-10, max_nfev=200).x
 
     x = x0
-    if active and np.any(metric_residual(m_before) != 0):
+    if active and np.any(metric_residual(m_before) != 0):  # karar ASIL aralıkla: içindeyse hiçbir araç değişmez
         x = run(x0, m_before, J, x0)
         m1, J1 = problem.jacobian(x)  # yeniden doğrusallaştır
         x = run(x, m1, J1, x)

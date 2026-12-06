@@ -16,7 +16,7 @@ import './auth/auth.css'
 import ChatPanel from './chat/ChatPanel'
 import CaseGallery, { ReferenceCard } from './cases/CaseGallery'
 import type { DemoCase } from './cases/demoCases'
-import TargetPanel, { TARGET_DISABLED_REASON, TARGET_ENABLED } from './target/TargetPanel'
+import TargetPanel, { PHOTO_ENABLED, TARGET_DISABLED_REASON, TARGET_ENABLED } from './target/TargetPanel'
 import type { TargetMeta, TargetMode } from './target/TargetPanel'
 import './workspace.css'
 
@@ -523,10 +523,10 @@ function App({ role, onSignOut }: AppProps) {
                 className="target-launch"
                 disabled={!TARGET_ENABLED || !regions || regions.tools.length === 0 || MOCK_MODE}
                 aria-describedby={TARGET_ENABLED ? undefined : 'target-disabled-reason'}
-                onClick={() => setTargetOpen(targetOpen ? null : 'photo')}
+                onClick={() => setTargetOpen(targetOpen ? null : PHOTO_ENABLED ? 'photo' : 'reference')}
               >
                 Hedefe benzet
-                <small>{TARGET_ENABLED ? 'Örnek fotoğrafa veya referans aralıklarına göre taslak' : 'Taslak · yakında'}</small>
+                <small>{!TARGET_ENABLED ? 'Kapalı' : PHOTO_ENABLED ? 'Örnek fotoğrafa veya referans aralıklarına göre taslak' : 'Referans aralıklarına göre taslak'}</small>
               </button>
               {!TARGET_ENABLED && <span id="target-disabled-reason" className="sr-only">{TARGET_DISABLED_REASON}</span>}
             </span>
@@ -572,7 +572,11 @@ function App({ role, onSignOut }: AppProps) {
         }}
         onUndo={undoChange}
         onReset={resetTools}
-        onOpenTarget={TARGET_ENABLED ? (mode) => { if (model && regions && !MOCK_MODE) setTargetOpen(mode) } : undefined}
+        onOpenTarget={TARGET_ENABLED ? (mode) => {
+          if (mode === 'photo' && !PHOTO_ENABLED) return false
+          if (model && regions && !MOCK_MODE) setTargetOpen(mode)
+          return true
+        } : undefined}
       />
     </div>
   )

@@ -13,14 +13,16 @@ import './target.css'
 
 export type TargetMode = 'photo' | 'reference'
 
-/** TASLAK kapısı: FLAME yüz referans noktaları (face_anchors) doğrulanana kadar kapalı. Açmak: VITE_TARGET_ENABLED=1. */
-export const TARGET_ENABLED = import.meta.env.VITE_TARGET_ENABLED === '1'
-export const TARGET_DISABLED_REASON = 'Taslak: yüz referans noktaları doğrulanana kadar kapalı. '
-  + 'Bu model için yüz referans noktaları henüz tanımlı değil.'
+/** Referans aralıkları modu (3D, fotoğrafsız) varsayılan AÇIK; kapatmak: VITE_TARGET_ENABLED=0. */
+export const TARGET_ENABLED = import.meta.env.VITE_TARGET_ENABLED !== '0'
+export const TARGET_DISABLED_REASON = '"Hedefe benzet" bu kurulumda kapalı.'
+/** Örnek fotoğraf modu KAPALI: MediaPipe 90° profilde yüz bulamıyor. Açmak (geliştirme): VITE_TARGET_PHOTO=1. */
+export const PHOTO_ENABLED = import.meta.env.VITE_TARGET_PHOTO === '1'
+export const PHOTO_DISABLED_REASON = 'Profil fotoğraflarından güvenilir ölçüm alınamadığı için geliştiriliyor'
 
 // TODO(vakalar): "Vakalardan seç" seçeneği — önceki vakalar galerisindeki referans seçimi (cases/CaseGallery,
 // App.applyReferenceCase) şu an vakanın araç DEĞİŞİMLERİNİ kopyalıyor; burada vakanın "sonra" ölçümleri hedef
-// alınarak oranlara benzetilebilir. Kod yazılmadı; face_anchors doğrulandıktan sonra değerlendirilecek.
+// alınarak oranlara benzetilebilir. Kod yazılmadı; örnek fotoğraf modu açıldıktan sonra değerlendirilecek.
 
 export interface TargetMeta {
   mode: TargetMode
@@ -70,8 +72,12 @@ interface TargetPanelProps {
 
 type QueueItem = { type: 'set'; tool: string; value: number } | { type: 'undo' }
 
-const NOTICE = 'Bu, fotoğraftaki burun oranlarına geometrik bir yaklaşımdır. Tıbbi öneri değildir; kemik, kıkırdak ve '
+const NOTICE_TAIL = 'geometrik bir yaklaşımdır. Tıbbi öneri değildir; kemik, kıkırdak ve '
   + 'cilt yapınız sonucu belirler. Kararı hekiminizle verin.'
+const NOTICE: Record<TargetMode, string> = {
+  photo: `Bu, fotoğraftaki burun oranlarına ${NOTICE_TAIL}`,
+  reference: `Bu, seçilen referans aralıklarına ${NOTICE_TAIL}`,
+}
 const MINUS = '−'
 
 function formatMetric(value: number | null | undefined, unit: 'deg' | 'ratio'): string {
@@ -113,7 +119,7 @@ export default function TargetPanel({
   }, [queue, onSetTool, onUndo])
 
   if (!open) return null
-  const mode = open
+  const mode: TargetMode = open === 'photo' && !PHOTO_ENABLED ? 'reference' : open
   const toolById = new Map((regions?.tools ?? []).map((tool) => [tool.id, tool]))
 
   function resetResult() {
@@ -208,7 +214,9 @@ export default function TargetPanel({
         <button type="button" className="target-close" onClick={close} aria-label="Kapat">×</button>
       </header>
       <div className="target-tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={mode === 'photo'} className={mode === 'photo' ? 'is-active' : ''} onClick={() => switchTab('photo')}>Örnek fotoğraf</button>
+        <span className="target-tab-wrap" title={PHOTO_ENABLED ? undefined : PHOTO_DISABLED_REASON}>
+          <button type="button" role="tab" aria-selected={mode === 'photo'} className={mode === 'photo' ? 'is-active' : ''} disabled={!PHOTO_ENABLED} onClick={() => switchTab('photo')}>Örnek fotoğraf</button>
+        </span>
         <button type="button" role="tab" aria-selected={mode === 'reference'} className={mode === 'reference' ? 'is-active' : ''} onClick={() => switchTab('reference')}>Referans aralıkları</button>
       </div>
 
@@ -295,7 +303,7 @@ export default function TargetPanel({
             )}
           </section>
         )}
-        <p className="target-notice">{NOTICE}</p>
+        <p className="target-notice">{result?.notice ?? NOTICE[mode]}</p>
       </div>
     </aside>
   )
