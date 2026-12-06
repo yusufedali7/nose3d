@@ -14,6 +14,7 @@ import { ROLE_LABEL } from './auth/role'
 import type { Role } from './auth/role'
 import AssistantPanel from './assistant/AssistantPanel'
 import './auth/auth.css'
+import ChatPanel from './chat/ChatPanel'
 import './workspace.css'
 
 type WorkspaceMode = 'edit' | 'side' | 'wipe'
@@ -473,6 +474,7 @@ function App({ role, onSignOut }: AppProps) {
         )}
       </main>
       <footer className="app-footer">Bu araç tıbbi karar yerine geçmez.</footer>
+      <ChatPanel regions={model ? regions : null} values={toolValues} modelId={model?.model_id} onFocusView={setView} />
     </div>
   )
 }
