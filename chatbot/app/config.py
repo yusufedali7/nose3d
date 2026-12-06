@@ -20,7 +20,7 @@ except ImportError:  # pragma: no cover
 
 # OpenAI uyumlu uç noktalar (hepsi /chat/completions konuşur)
 OPENAI_COMPATIBLE = {
-    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.5-flash", "GEMINI_API_KEY"),
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-flash-latest", "GEMINI_API_KEY"),
     "groq": ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b", "GROQ_API_KEY"),
     "openai": ("https://api.openai.com/v1", "gpt-4o-mini", "OPENAI_API_KEY"),
     "openrouter": ("https://openrouter.ai/api/v1", "openai/gpt-oss-120b", "OPENROUTER_API_KEY"),
