@@ -1,9 +1,10 @@
 /**
- * Hasta yükleme ekranının altında: doktorun önceki vakaları (şimdilik sabit demo listesi).
+ * Hasta yükleme ekranının altında: doktorun önceki vakaları (public/cases.json; okunamazsa koddaki yedek liste).
  * Hasta bir vakayı referans seçer; kendi modeli açılınca ReferenceCard ile modeline uygulayabilir.
  */
+import { useEffect, useState } from 'react'
 import CaseSketch from './CaseSketch'
-import { DEMO_CASES, TOOL_INFO, formatCaseValue } from './demoCases'
+import { DEMO_CASES, TOOL_INFO, formatCaseValue, loadCases } from './demoCases'
 import type { DemoCase } from './demoCases'
 import './cases.css'
 
@@ -26,6 +27,12 @@ interface CaseGalleryProps {
 }
 
 export default function CaseGallery({ selectedId, onSelect }: CaseGalleryProps) {
+  const [cases, setCases] = useState<DemoCase[]>(DEMO_CASES) // ilk çizim yedek listeyle; JSON gelince değişir
+  useEffect(() => {
+    let alive = true
+    loadCases().then((list) => { if (alive) setCases(list) })
+    return () => { alive = false }
+  }, [])
   return (
     <section className="case-gallery" id="onceki-vakalar" aria-labelledby="case-gallery-title">
       <header className="case-gallery-head">
@@ -37,7 +44,7 @@ export default function CaseGallery({ selectedId, onSelect }: CaseGalleryProps) 
         </p>
       </header>
       <div className="case-grid">
-        {DEMO_CASES.map((item) => {
+        {cases.map((item) => {
           const selected = item.id === selectedId
           return (
             <article key={item.id} className={`case-card${selected ? ' is-selected' : ''}`}>
