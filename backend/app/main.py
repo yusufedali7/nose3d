@@ -42,7 +42,7 @@ from . import export as export_mod
 from . import fit as fit_mod
 from . import flame_model
 from . import landmarks as landmarks_mod
-from . import nose_refine, nose_regions, scale, texture, texture_fill, video_frames
+from . import dense_fit, nose_refine, nose_regions, scale, texture, texture_fill, video_frames
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 ASSETS_DIR = BACKEND_DIR / "assets"
@@ -339,6 +339,12 @@ async def reconstruct(
             )
         else:
             warnings.append("STUB: fit adımı atlandı" + ("" if "front" in dets or not dets else " (ön fotoğrafta yüz yok)"))
+        if fit is not None and dense_fit.ENABLED:  # NOSE3D_DENSE=1: yoğun sinyalle iyileştir; olmazsa temel fit kalır
+            dense = _attempt("dense_fit.refit", warnings, dense_fit.refit, flame, dets, {**images, **video_images}, fit)
+            if dense is not None:
+                fit = dense
+            else:
+                warnings.append("yoğun fit kullanılmadı, MediaPipe fit'i korundu")
         vertices = None if fit is None else np.asarray(fit.vertices, dtype=np.float64)  # fit çerçevesi, ölçek 1
         metric_scale = None
         if vertices is not None:
