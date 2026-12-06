@@ -12,7 +12,8 @@ Ağırlıklar repoya girmez (backend/assets/rdf/, bkz. scripts/download_assets.m
     flame_assets.npz          (vertex_uvs, vis_edges, faces)
 
 Ölçüm (Ava-256, 13 doğrulama kişisi, 3 foto, burun maskesi ort. hatası): 5,54 mm → 3,84 mm (rijit).
-Telefon fotoğrafında doğrulanmadı.
+Telefon fotoğrafında doğrulanmadı. London (102 kişilik, Ava dışı alan) 20 kişide: 20/20 kabul, |β| ort. 2,7, temel fit ile burun farkı ort. 2,1 mm
+(en çok 4,7); gerçek şekil yok. NOSE3D_DENSE_DEPTH>0 göreli derinlik terimini açar: Ava'da ort. kazanç yok (4,09 → 4,04–4,36 mm), bu yüzden kapalı.
 """
 
 from __future__ import annotations
@@ -40,6 +41,7 @@ SHAPE_COMPS = 100
 EXP_COMPS = 50
 PRIOR_SHAPE, PRIOR_EXP, PRIOR_FOCAL = 1e-6, 1e-5, 1e-4  # veri terimi (px/yüz boyutu)² ölçeğinde; büyük önsel β'yı ortalamaya yapıştırır
 STEPS_RIGID, STEPS_FULL = 150, 250
+W_DEPTH = float(os.environ.get("NOSE3D_DENSE_DEPTH", "0"))  # göreli derinlik terimi ağırlığı (0 = kapalı)
 TRIM = 0.75  # hata dağılımının bu çeyreğinin üstündeki aykırı vertex'ler elenir
 MAX_BETA_NORM = 12.0  # şüpheli çözüm kapısı (100 bileşen; tipik ≈ 3–6)
 MAX_PX_FRAC = 0.04  # ortalama yoğun hata / yüz genişliği bunu aşarsa temel fit korunur
@@ -139,7 +141,7 @@ def _bbox(det) -> np.ndarray:
 
 
 def solve(flame, outs: list[dict], init: list[dict], vis_edges_vertices: np.ndarray, steps=(STEPS_RIGID, STEPS_FULL),
-          nshape: int = SHAPE_COMPS, nexp: int = EXP_COMPS):
+          nshape: int = SHAPE_COMPS, nexp: int = EXP_COMPS, w_depth: float = W_DEPTH):
     """Çok görünümlü yoğun fit. outs: görünüm başına DenseNet.infer çıktısı; init: {rvec, txy, z, f} başlangıç.
 
     Dönüş: (V (5023,3) göz-orta çerçevesi, β (300,), kamera R/t/f listesi, görünüm başına ort. px hata, ek bilgi)."""
@@ -163,6 +165,8 @@ def solve(flame, outs: list[dict], init: list[dict], vis_edges_vertices: np.ndar
     wv = torch.exp(-(lv.clamp(-8, 3) + 8) / 2)  # düşük log-varyans → yüksek ağırlık
     fc = torch.as_tensor(np.asarray(flame.faces)).long().to(dev)
     span2 = (xy.amax(1) - xy.amin(1)).square().sum(-1)
+    depth = T(np.stack([o["depth"] for o in outs])) if w_depth > 0 else None
+    depth_var = depth.var(1).clamp_min(1e-8) if depth is not None else None
 
     def forward():
         b = beta.clone()
@@ -196,6 +200,13 @@ def solve(flame, outs: list[dict], init: list[dict], vis_edges_vertices: np.ndar
         w = w * (err2.detach() <= thr).float()
         data = ((err2 * w).sum(1) / w.sum(1).clamp_min(1e-6) / span2).sum()
         reg = PRIOR_SHAPE * beta[:, :nshape].square().sum() + PRIOR_EXP * expc[:, :nexp].square().sum() + PRIOR_FOCAL * (log_f - log_f0).square().sum()
+        if depth is not None:  # göreli derinlik: kamera z'sine görünüm başına ölçek+kayma (ağırlıklı en küçük kareler)
+            z = Xc[..., 2]
+            ws = w.sum(1, keepdim=True).clamp_min(1e-6)
+            zm, dm = (w * z).sum(1, keepdim=True) / ws, (w * depth).sum(1, keepdim=True) / ws
+            a = (w * (z - zm) * (depth - dm)).sum(1, keepdim=True) / (w * (z - zm).square()).sum(1, keepdim=True).clamp_min(1e-12)
+            res = (depth - dm) - a * (z - zm)
+            data = data + w_depth * ((w * res.square()).sum(1) / ws[:, 0] / depth_var).sum()
         return data + reg, err2, w
 
     def stage(params, k):
