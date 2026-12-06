@@ -49,6 +49,7 @@ ASSETS_DIR = BACKEND_DIR / "assets"
 OUTPUTS_DIR = BACKEND_DIR / "outputs"
 STEP_NAMES = ("check", "landmarks", "video", "fit", "nose", "texture", "export")
 VIEW_FIELDS = ("front", "right45", "left45", "right90", "left90")
+PROFILE_VIEWS = ("right90", "left90")
 TEXTURE_VIEWS = ("front", "right45", "left45")  # doku v2: ±90 siluet içindir, dokuya girmez
 DEBUG_OVERLAYS = os.environ.get("NOSE3D_DEBUG", "1") != "0"  # fit overlay PNG'leri (hız turunda 0)
 MAX_SIDE_PX = 1024
@@ -357,6 +358,18 @@ async def reconstruct(
                     log.info("ölçek=%.4f kaynak=%s IPD=%.1f mm", est.scale, est.source, est.target_ipd_m * 1000)
             else:
                 warnings.append("metrik ölçek atlandı (göz küresi maskesi yok)")
+
+    # Profil (±90°) fotoğraflarında MediaPipe çoğu zaman yüz bulamaz; yoğun fit bu profilleri yine de kullanır.
+    # Kullanıldıysa "yüz bulunamadı / yeniden çekin" uyarıları yanlış alarmdır → kaldır; kullanılamadıysa tek sakin not.
+    used_views = set(getattr(fit, "px_error", {}) or {}) if fit is not None else set()
+    for v in PROFILE_VIEWS:
+        if v not in images:
+            continue
+        noisy = [w for w in warnings if w.startswith(f"{v}:") and "yüz bulunamadı" in w.lower()]
+        if noisy:
+            warnings = [w for w in warnings if w not in noisy]
+            if v not in used_views:
+                warnings.append(f"{v}: profil fotoğrafı bu modelde kullanılamadı, model diğer fotoğraflarla oluşturuldu")
 
     with timer.step("nose"):
         if vertices is not None:

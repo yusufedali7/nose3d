@@ -36,7 +36,7 @@ function afterPositions(base: Float32Array) {
 }
 
 /** Yumuşak normaller; UV dikişinde aynı konumdaki kopyalar ortak normal alır (dikiş çizgisi görünmez). */
-function smoothNormals(geometry: BufferGeometry, positions: Float32Array) {
+export function smoothNormals(geometry: BufferGeometry, positions: Float32Array) {
   const temp = new BufferGeometry()
   temp.setAttribute('position', new BufferAttribute(positions, 3))
   if (geometry.index) temp.setIndex(geometry.index)
