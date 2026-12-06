@@ -253,6 +253,70 @@ def resolve_views(files: list[Path], yaw_of=None) -> tuple[dict[str, Path], list
     return mapping, notes
 
 
+def pick_video_frames(cands: list[tuple[float, float, float]], missing: list[str]) -> dict[str, int]:
+    """Video kare adaylarından (yaw, yüz keskinliği, yüz genişliği px) eksik görünümlere kare seçer → {görünüm: aday sırası}.
+
+    Elenir: keskinliği medyanın %60'ından düşük ya da yüz genişliği 80 px'ten küçük kareler. Ön = en cepheden;
+    sağ/sol 45° = ±35°'ye en yakın (±20° içinde), yoksa o yöndeki en uç kare (en az 8°). Aynı kare iki kez kullanılmaz."""
+    if not cands:
+        return {}
+    med = sorted(c[1] for c in cands)[len(cands) // 2]
+    ok = [i for i, c in enumerate(cands) if c[1] >= 0.6 * med and c[2] >= 80] or list(range(len(cands)))
+    out: dict[str, int] = {}
+    if "front" in missing:
+        out["front"] = min(ok, key=lambda i: (abs(cands[i][0]), -cands[i][1]))
+    for view, sign in (("right45", 1.0), ("left45", -1.0)):
+        if view not in missing:
+            continue
+        pool = [i for i in ok if i not in out.values() and sign * cands[i][0] >= 8.0]
+        if not pool:
+            continue
+        near = [i for i in pool if abs(cands[i][0] - sign * 35.0) <= 20.0]
+        out[view] = (min(near, key=lambda i: (abs(cands[i][0] - sign * 35.0), -cands[i][1])) if near
+                     else max(pool, key=lambda i: sign * cands[i][0]))
+    return out
+
+
+def fill_from_video(mapping: dict[str, Path], workdir: Path, yaw_of: "MediaPipeYaw") -> list[str]:
+    """Fotoğrafı olmayan zorunlu görünümleri videodan çıkarılan karelerle doldurur (yalnızca eksik slotlar). Not listesi döner."""
+    video = mapping.get("video")
+    missing = [v for v in REQUIRED if v not in mapping]
+    if video is None or not missing:
+        return []
+    import cv2
+    import numpy as np
+
+    yaw_of.prepare()
+    if yaw_of.landmarker is None:
+        return ["UYARI: video kareleri seçilemedi (MediaPipe açılamadı)"]
+    sys.path.insert(0, str(ROOT / "backend"))
+    from app import video_frames as VF
+    from app.landmarks import _detect_raw, _euler_from_matrix
+
+    frames, _ = VF.read_frames(video)
+    step = max(1, len(frames) // 150)
+    cands, imgs = [], []
+    for _, rgb in frames[::step]:
+        out = _detect_raw(yaw_of.landmarker, rgb)
+        if out is None or out[1] is None:
+            continue
+        lm = out[0]
+        cands.append((float(_euler_from_matrix(out[1])[0]), float(VF._face_sharpness(rgb, lm[:, :2])), float(np.ptp(lm[:, 0]))))
+        imgs.append(rgb)
+    chosen = pick_video_frames(cands, missing)
+    workdir.mkdir(parents=True, exist_ok=True)
+    notes = []
+    for view, i in chosen.items():
+        path = workdir / f"{view}.jpg"
+        cv2.imwrite(str(path), cv2.cvtColor(imgs[i], cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 95])
+        mapping[view] = path
+        notes.append(f"{VIEW_TR[view]} videodan alındı (yaw {cands[i][0]:+.0f}°)")
+    for v in missing:
+        if v not in chosen:
+            notes.append(f"UYARI: videoda {VIEW_TR[v]} için uygun kare bulunamadı")
+    return notes
+
+
 class MediaPipeYaw:
     """Baş yaw'ı (derece, landmarks.py kuralı) için tembel yükleyici: yalnızca adlar anlaşılmazsa MediaPipe açılır.
     Kullanılamazsa (mediapipe/model yok) None döner → dosya sırası."""
@@ -494,6 +558,8 @@ def main(argv: list[str] | None = None) -> int:
     yaw_of = MediaPipeYaw()
     for name, files in people.items():
         mapping, notes = resolve_views(files, yaw_of)  # asla sormaz, asla atlamaz (--yes artık yalnızca uyumluluk için)
+        notes += fill_from_video(mapping, args.out / name / "_video_frames", yaw_of)  # yalnızca video varsa ve fotoğraf eksikse
+        notes = [n for n in notes if not (n.startswith("UYARI: zorunlu görünüm eksik") and any(f": {VIEW_TR[v]} (" in n for v in mapping))]
         print(f"\n{name}:")
         for v in VIEWS:
             print(f"  {VIEW_TR[v]:8} ← {mapping[v].name if v in mapping else '—'}")
