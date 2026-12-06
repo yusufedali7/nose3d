@@ -9,6 +9,7 @@ import { displayToolUnit, getDefaultToolValues, NOSE_VIEWS, parseNoseRegions } f
 import type { NoseRegions, NoseTool, NoseView } from './tools/types'
 import { downloadChanges, downloadEditedGlb, downloadPlanPdf } from './export/exportTools'
 import type { ChangeEntry } from './export/exportTools'
+import ChatPanel from './chat/ChatPanel'
 import './workspace.css'
 
 type WorkspaceMode = 'edit' | 'side' | 'wipe'
@@ -430,6 +431,7 @@ function App() {
         )}
       </main>
       <footer className="app-footer">Bu araç tıbbi karar yerine geçmez.</footer>
+      <ChatPanel regions={model ? regions : null} values={toolValues} modelId={model?.model_id} onFocusView={setView} />
     </div>
   )
 }

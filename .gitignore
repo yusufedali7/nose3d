@@ -23,3 +23,8 @@ venv/
 debug/
 *.pyc
 outputs/
+
+# chatbot
+chatbot/.env
+chatbot/logs/
+chatbot/.venv/
