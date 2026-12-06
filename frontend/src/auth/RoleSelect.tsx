@@ -40,7 +40,7 @@ export default function RoleSelect({ onSelect, onBack }: RoleSelectProps) {
             <h2 id="auth-patient-title">Hasta girişi</h2>
             <p>Kendi fotoğraflarınızı yükleyin, 3D modelinizde burun değişikliklerini deneyin.</p>
             <ul className="auth-list">
-              <li>Üç fotoğraf: ön, sağ 45°, sol 45°</li>
+              <li>Ön, sağ 45° ve sol 45° fotoğraf; isterseniz profil ve video</li>
               <li>Öncesi ve sonrası karşılaştırma</li>
               <li>Fotoğraflar yalnızca test amacıyla kullanılır</li>
             </ul>
