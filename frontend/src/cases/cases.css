@@ -321,3 +321,34 @@
     width: min(260px, calc(100% - 24px));
   }
 }
+
+/* Vaka kartındaki 3D örnek (ortalama kafa, gerçek kişi değil) */
+.case-card .case-model {
+  position: relative;
+  align-self: start;
+  width: 120px;
+  height: 150px;
+  border-radius: var(--radius);
+  background: rgb(255 255 255 / 45%);
+  overflow: hidden;
+}
+
+.case-model canvas {
+  display: block;
+}
+
+.case-model-phase {
+  position: absolute;
+  left: 8px;
+  bottom: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  background: rgb(255 255 255 / 80%);
+  color: var(--ink-soft, #4b5a4f);
+}
+
+.case-model-phase.is-after {
+  background: var(--accent-soft, #dfe9d8);
+  color: var(--accent, #1f5b2c);
+}
