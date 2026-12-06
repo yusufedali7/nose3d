@@ -42,16 +42,21 @@ from . import export as export_mod
 from . import fit as fit_mod
 from . import flame_model
 from . import landmarks as landmarks_mod
-from . import nose_refine, nose_regions, scale, texture
+from . import dense_fit, nose_refine, nose_regions, scale, texture, texture_fill, video_frames
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 ASSETS_DIR = BACKEND_DIR / "assets"
 OUTPUTS_DIR = BACKEND_DIR / "outputs"
-STEP_NAMES = ("check", "landmarks", "fit", "nose", "texture", "export")
+STEP_NAMES = ("check", "landmarks", "video", "fit", "nose", "texture", "export")
 VIEW_FIELDS = ("front", "right45", "left45", "right90", "left90")
 TEXTURE_VIEWS = ("front", "right45", "left45")  # doku v2: ±90 siluet içindir, dokuya girmez
 DEBUG_OVERLAYS = os.environ.get("NOSE3D_DEBUG", "1") != "0"  # fit overlay PNG'leri (hız turunda 0)
 MAX_SIDE_PX = 1024
+# Video kareleri dokuda: fotoğraf = 1; 0 → dokuya girmez (varsayılan: p05'te düşük çözünürlüklü (352×624) kareler
+# ±45/yan görünümde dikiş ve bulanıklık getirdi). Dokudaki kareler fit kameralarını kullanır: yalnızca
+# fit.VIDEO_VIEW_WEIGHT > 0 iken etkilidir.
+VIDEO_TEXTURE_WEIGHT = float(os.environ.get("NOSE3D_VIDEO_TEXTURE_WEIGHT", "0"))
+VIDEO_UNUSABLE_TR = "Video kullanılamadı, sadece fotoğraflar kullanıldı"
 TEXTURE_SIZE = 1024
 
 # Vite geliştirme/önizleme portları
@@ -291,8 +296,7 @@ async def reconstruct(
     uploads = {"front": front, "right45": right45, "left45": left45, "right90": right90, "left90": left90}
     images, unreadable = await _read_images(uploads)
     warnings += [f"{v}: fotoğraf okunamadı" for v in unreadable]
-    if video is not None:
-        warnings.append("STUB: video henüz kullanılmıyor")
+    video_bytes = await video.read() if video is not None else b""
 
     with timer.step("check"):
         if images:
@@ -313,16 +317,34 @@ async def reconstruct(
         else:
             warnings.append("STUB: landmark adımı atlandı")
 
+    with timer.step("video"):
+        video_images: dict[str, np.ndarray] = {}
+        if video_bytes:  # yüklenen video her zaman işlenir (kullanılamazsa uyarı); fit ağırlığı 0 ise fit onu atlar
+            vv = _attempt("video_frames.extract_views", warnings, _video_views, video_bytes, out_dir, models, dets)
+            if vv is not None and vv.usable:
+                dets.update(vv.dets)
+                video_images = vv.images
+                log.info("video görünümleri: %s", vv.report.get("views"))
+            else:
+                log.warning("video kullanılamadı: %s", None if vv is None else vv.report.get("reason"))
+                warnings.append(VIDEO_UNUSABLE_TR)
+
     with timer.step("fit"):
         fit = None
         fit_detections = _a_func(fit_mod, "fit_detections", warnings) if flame is not None else None
         if fit_detections is not None and "front" in dets:
             fit = _attempt(
                 "fit.fit_detections", warnings, fit_detections, flame, dets,
-                debug_dir=out_dir / "debug" if DEBUG_OVERLAYS else None, images=images,
+                debug_dir=out_dir / "debug" if DEBUG_OVERLAYS else None, images={**images, **video_images},
             )
         else:
             warnings.append("STUB: fit adımı atlandı" + ("" if "front" in dets or not dets else " (ön fotoğrafta yüz yok)"))
+        if fit is not None and dense_fit.ENABLED:  # NOSE3D_DENSE=1: yoğun sinyalle iyileştir; olmazsa temel fit kalır
+            dense = _attempt("dense_fit.refit", warnings, dense_fit.refit, flame, dets, {**images, **video_images}, fit)
+            if dense is not None:
+                fit = dense
+            else:
+                warnings.append("yoğun fit kullanılmadı, MediaPipe fit'i korundu")
         vertices = None if fit is None else np.asarray(fit.vertices, dtype=np.float64)  # fit çerçevesi, ölçek 1
         metric_scale = None
         if vertices is not None:
@@ -352,6 +374,8 @@ async def reconstruct(
         tex = None
         if vertices is not None and models["uv"] is not None:
             views = {v: images[v] for v in TEXTURE_VIEWS if v in images and v in fit.cameras}
+            if VIDEO_TEXTURE_WEIGHT > 0:
+                views |= {v: im for v, im in video_images.items() if v in fit.cameras}
             masks = getattr(flame, "masks", None) or {}
             eyes = [masks[k] for k in ("left_eyeball", "right_eyeball") if k in masks]
             tex_ms: dict = {}
@@ -360,7 +384,16 @@ async def reconstruct(
                 "texture.bake_texture", warnings, texture.bake_texture,
                 vertices, flame.faces, models["uv"][0], models["uv"][1], views, fit.cameras,
                 raster=models["uv_raster"], eyes=eyes or None, nose=masks.get("nose"), timings=tex_ms,
+                view_weights={v: VIDEO_TEXTURE_WEIGHT for v in video_images}, return_mask=True,
             )
+            if tex is not None:  # A: görülmeyen bölge dolgusu (ayna + saç/boyun/kulak rengi), görülenler korunur
+                tex, seen = tex
+                if texture_fill.ENABLED:
+                    t0 = time.perf_counter()
+                    filled = _attempt("texture_fill.fill_unseen", warnings, texture_fill.fill_unseen, tex, seen,
+                                      vertices, flame.faces, models["uv_raster"], masks, views, fit.cameras)
+                    tex = filled if filled is not None else tex
+                    tex_ms["fill_unseen"] = round((time.perf_counter() - t0) * 1000)
             log.info("doku iç adımları: %s | görünümler: %s", tex_ms, sorted(views))
             if DEBUG_OVERLAYS:  # son mesh'in fotoğrafa izdüşümü: eksen/ayna hatası kanıtı
                 for v in fit.cameras:
@@ -400,6 +433,19 @@ async def reconstruct(
     }
     log.info("reconstruct %s elapsed_ms=%d steps_ms=%s", model_id, resp["elapsed_ms"], timer.steps_ms)
     return resp
+
+
+def _video_views(data: bytes, out_dir: Path, models: dict, dets: dict):
+    """Video baytları → video_frames.VideoViews (geçici dosya; video saklanmaz)."""
+    if models["landmarks"] is None:
+        return None
+    path = out_dir / "upload_video.tmp"
+    path.write_bytes(data)
+    try:
+        photo_yaws = [float(d.yaw) for d in dets.values()]
+        return video_frames.extract_views(path, models["landmarks"], photo_yaws=photo_yaws)
+    finally:
+        path.unlink(missing_ok=True)
 
 
 def _write_stub_glb(path: Path) -> None:

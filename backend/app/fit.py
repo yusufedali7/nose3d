@@ -13,12 +13,21 @@ yanağı görünür (right45 ≈ +45°). `Camera.R_head`, `Camera.yaw_deg`, `Cam
 Not — global ölçek: perspektif izdüşümde (k·X, k·t) aynı görüntüyü verir; ölçek fotoğraflardan
 gözlemlenemez. Bu yüzden ölçek 1'de sabittir, boyut şekil β'ya kalır; metrik ölçek scale.py (B) işidir.
 
-Aşamalar: 1) rijit (poz + f), 2a) şekil ilk 100 bileşen, 2b) 300 bileşen (kayıp artarsa 2a'ya dönülür).
+Aşamalar: 1) rijit (poz + f), 2a) şekil ilk 100 bileşen, 2b) SHAPE_COMPONENTS > 100 ise o kadar bileşen
+(kayıp artarsa 2a'ya dönülür).
+
+Hiperparametre ön ayarı (NOSE3D_FIT_PRESET, varsayılan "ava256"; "legacy" = eski sentetik ayar):
+  ava256 : λ_β 1e-5, 100 bileşen, burun landmark ×8, göz/ağız ×1 — Ava256 gerçek değerli benchmark'ında
+           (16 denek, tools/benchmark_nose.py) 5 katlı çapraz doğrulamayla seçildi: burun hatası 4.91 → 3.85 mm
+           (dışarıda tutulan katlar), > 0.3 mm kötüleşen 2/16. Eski ayar biasli sentetik veride seçilmişti ve
+           burnu FLAME ortalamasına çekiyordu (kanat genişliği hatası ~ −0.66 × ortalamadan uzaklık).
+  legacy : λ_β 1e-4, 300 bileşen, burun ×3, göz/ağız ×2.
 """
 
 from __future__ import annotations
 
 import logging
+import os
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -33,11 +42,55 @@ log = logging.getLogger(__name__)
 VIEW_YAW_DEG = {"front": 0.0, "right45": 45.0, "left45": -45.0}
 FLIP = np.diag([1.0, -1.0, -1.0])  # GL → OpenCV kamera ekseni
 
-W_NOSE, W_EYE_MOUTH = 3.0, 2.0
+FIT_PRESETS = {
+    "ava256": {"SHAPE_PRIOR": 1e-5, "SHAPE_COMPONENTS": 100, "W_NOSE": 8.0, "W_EYE_MOUTH": 1.0},
+    "legacy": {"SHAPE_PRIOR": 1e-4, "SHAPE_COMPONENTS": 300, "W_NOSE": 3.0, "W_EYE_MOUTH": 2.0},
+}
 FAR_SIDE_X = 0.02  # m; ±45°'de uzak yanaktaki (|x| > bu) noktalar atılır
 STEPS_RIGID, STEPS_SHAPE100, STEPS_SHAPE300 = 60, 150, 50
-SHAPE_PRIOR = 1e-4  # λ_β ‖β‖²; 3 sentetik kişide taranarak seçildi (2e-6…2e-3; yüz hatası en düşük)
 FOCAL_PRIOR = 1e-3  # (log f − log f0)²
+VIDEO_PREFIX = "video_"  # video_frames.extract_views görünümleri: tek ortak odak, düşük ağırlık
+# Fotoğraf görünümü = 1; 0 → video fit'e girmez. Varsayılan 0.25 (video bonusu): p05'te (tek videolu kişi)
+# ön/±45 px hatası 0.06–0.21 düştü, left90 +0.13 px arttı, şekil farkı ≤ 1.3 mm; daha yüksek ağırlıkta left90 daha çok bozuluyor.
+VIDEO_VIEW_WEIGHT = float(os.environ.get("NOSE3D_VIDEO_FIT_WEIGHT", "0.25"))
+# Landmark başına 3B düzeltme (kafa çerçevesi): MediaPipe noktası ile embedding noktası arasındaki sistematik
+# kayma. Model landmark'ı L_k + δ_k fit edilir → embedding noktası gerçek yere oturur. Dosya: tools/experiments/
+# lmk_corr/lmk_corr.py üretir ({"offsets_mm": [[x,y,z]×105], ...}; tutarsız landmark'lar 0).
+# VARSAYILAN AÇIK: paketteki app/lmk_correction.json (Ava256'dan, CC BY-NC 4.0 → ticari olmayan; 41 landmark;
+# CV 36 denek: burun 3.81 → 3.45 mm, yüz 3.62 → 3.36 mm). NOSE3D_LMK_CORRECTION=off → kapalı; başka değer = dosya yolu.
+LMK_CORRECTION_DEFAULT = Path(__file__).with_name("lmk_correction.json")
+LMK_CORRECTION_OFF = ("off", "0", "none", "false")
+LMK_CORRECTION_PATH = os.environ.get("NOSE3D_LMK_CORRECTION", "").strip() or str(LMK_CORRECTION_DEFAULT)
+
+
+def load_lmk_offset(path: str | Path | None = None) -> np.ndarray | None:
+    """(105, 3) metre ya da None (kapalı)."""
+    path = path if path is not None else LMK_CORRECTION_PATH
+    if not path or str(path).lower() in LMK_CORRECTION_OFF:
+        return None
+    import json
+
+    off = np.asarray(json.loads(Path(path).read_text(encoding="utf-8"))["offsets_mm"], dtype=np.float64) / 1000.0
+    if off.shape != (105, 3):
+        raise ValueError(f"landmark düzeltmesi (105, 3) olmalı, {off.shape} geldi: {path}")
+    return off
+
+
+W_NOSE = W_EYE_MOUTH = SHAPE_PRIOR = 0.0
+SHAPE_COMPONENTS = 100
+FIT_PRESET = ""
+
+
+def set_preset(name: str) -> None:
+    """Fit hiperparametrelerini ön ayardan kurar (modül genelinde; çağrı anında okunur)."""
+    if name not in FIT_PRESETS:
+        raise ValueError(f"bilinmeyen fit ön ayarı {name!r}; seçenekler {sorted(FIT_PRESETS)}")
+    global FIT_PRESET
+    globals().update(FIT_PRESETS[name])
+    FIT_PRESET = name
+
+
+set_preset(os.environ.get("NOSE3D_FIT_PRESET", "ava256"))
 
 
 @dataclass
@@ -137,16 +190,22 @@ def _rvec_from_euler(yaw: float, pitch: float, roll: float) -> np.ndarray:
 
 
 class _Problem(torch.nn.Module):
-    def __init__(self, flame, dets: dict, views: list[str], lmk_mask: np.ndarray | None = None) -> None:
+    def __init__(self, flame, dets: dict, views: list[str], lmk_mask: np.ndarray | None = None,
+                 lmk_offset: np.ndarray | None = None) -> None:
         super().__init__()
         dev = flame.device
         self.__dict__["flame"] = flame  # alt modül olarak kaydetme (state_dict'e girmesin)
         self.views = views
+        self.lmk_offset = (None if lmk_offset is None
+                           else torch.as_tensor(lmk_offset, dtype=torch.float32, device=dev))
         n = len(views)
         self.shape = torch.nn.Parameter(torch.zeros(1, 300, device=dev))
-        # Odak uzaklığı çözünürlük grubu başına ortak (aynı telefon/çekim ayarı varsayımı)
-        sizes = sorted({tuple(dets[v].image_size) for v in views})
-        self.group = torch.as_tensor([sizes.index(tuple(dets[v].image_size)) for v in views], device=dev)
+        # Odak uzaklığı (çözünürlük, kaynak) grubu başına ortak: fotoğraflar aynı telefon/çekim ayarı;
+        # video kareleri ayrı, kendi aralarında tek ortak odak
+        key = lambda v: (tuple(dets[v].image_size), v.startswith(VIDEO_PREFIX))  # noqa: E731
+        groups = sorted({key(v) for v in views})
+        sizes = [g[0] for g in groups]
+        self.group = torch.as_tensor([groups.index(key(v)) for v in views], device=dev)
         f0 = np.array([1.2 * max(hw) for hw in sizes])
         self.log_f = torch.nn.Parameter(torch.as_tensor(np.log(f0), dtype=torch.float32, device=dev))
         self.log_f0 = torch.as_tensor(np.log(f0), dtype=torch.float32, device=dev)
@@ -167,10 +226,11 @@ class _Problem(torch.nn.Module):
             size.append(np.linalg.norm(p.max(0) - p.min(0)))
             H, W = d.image_size
             centers.append((W / 2, H / 2))
-            self._init_view(len(tgt) - 1, d, yaw, float(f0[sizes.index(tuple(d.image_size))]))
+            self._init_view(len(tgt) - 1, d, yaw, float(f0[groups.index(key(v))]))
         self.tgt = torch.as_tensor(np.stack(tgt), dtype=torch.float32, device=dev)
         wts = np.stack(wts)
-        self.w = torch.as_tensor(wts / wts.sum(1, keepdims=True), dtype=torch.float32, device=dev)
+        view_w = np.array([VIDEO_VIEW_WEIGHT if v.startswith(VIDEO_PREFIX) else 1.0 for v in views])
+        self.w = torch.as_tensor(wts / wts.sum(1, keepdims=True) * view_w[:, None], dtype=torch.float32, device=dev)
         self.size2 = torch.as_tensor(np.square(size), dtype=torch.float32, device=dev)
         self.c = torch.as_tensor(np.array(centers), dtype=torch.float32, device=dev)
         self.flip = torch.as_tensor(FLIP, dtype=torch.float32, device=dev)
@@ -197,7 +257,10 @@ class _Problem(torch.nn.Module):
         V = self.flame(shape=self.shape * self.shape_mask)
         o = self.flame.eye_midpoint(V)[:, None]
         V0 = (V - o)[0]
-        return (V0, (self.flame.landmarks(V) - o)[0]) if with_landmarks else (V0, None)
+        if not with_landmarks:
+            return V0, None
+        L = (self.flame.landmarks(V) - o)[0]
+        return V0, (L if self.lmk_offset is None else L + self.lmk_offset)
 
     def project(self, X: torch.Tensor) -> torch.Tensor:
         """(P, 3) → (views, P, 2)."""
@@ -231,7 +294,7 @@ class _Problem(torch.nn.Module):
 
 
 def _shape_stages(prob: _Problem, pose: list[dict], hist: list[float], steps_ms: dict[str, int]) -> None:
-    """2a: şekil ilk 100 bileşen; 2b: 300 bileşen — kayıp artarsa 2a sonucuna dönülür."""
+    """2a: şekil ilk 100 bileşen; 2b: SHAPE_COMPONENTS (> 100 ise) — kayıp artarsa 2a sonucuna dönülür."""
     t0 = time.perf_counter()
     prob.shape_mask[:, :100] = 1
     loss100 = prob.run(pose + [{"params": [prob.log_f], "lr": 0.005}, {"params": [prob.shape], "lr": 0.05}],
@@ -239,8 +302,11 @@ def _shape_stages(prob: _Problem, pose: list[dict], hist: list[float], steps_ms:
     steps_ms["shape100"] = round((time.perf_counter() - t0) * 1000)
 
     t0 = time.perf_counter()
+    if SHAPE_COMPONENTS <= 100:
+        steps_ms["shape300"] = 0
+        return
     saved = {k: v.detach().clone() for k, v in prob.state_dict().items()}
-    prob.shape_mask[:, :] = 1
+    prob.shape_mask[:, :SHAPE_COMPONENTS] = 1
     slow_pose = [dict(g, lr=g["lr"] * 0.25) for g in pose]  # Adam yeniden başlarken pozu sarsmasın
     loss300 = prob.run(slow_pose + [{"params": [prob.shape], "lr": 0.02}], STEPS_SHAPE300, hist)
     if not loss300 <= loss100:  # kararsız → 100 bileşene dön
@@ -252,19 +318,24 @@ def _shape_stages(prob: _Problem, pose: list[dict], hist: list[float], steps_ms:
 
 def fit_detections(flame, dets: dict, debug_dir: Path | None = None, images: dict | None = None,
                    rigid_only: bool = False, views: list[str] | None = None,
-                   shape: np.ndarray | None = None, lmk_mask: np.ndarray | None = None) -> FitResult:
+                   shape: np.ndarray | None = None, lmk_mask: np.ndarray | None = None,
+                   lmk_offset: np.ndarray | None | str = "env") -> FitResult:
     """Önceden bulunmuş landmark'lardan (`landmarks.Detection`) çok açılı fit.
 
     views: kullanılacak görünümler (varsayılan: yüz bulunan TÜM görünümler, ör. right90/left90 dahil;
-        yaw başlangıcı MediaPipe'ın kendi tahmini, uzak yan noktaları atılır).
+        yaw başlangıcı MediaPipe'ın kendi tahmini, uzak yan noktaları atılır). "video_<i>" görünümleri
+        (video_frames) kendi ortak odaklarıyla ve VIDEO_VIEW_WEIGHT ağırlığıyla girer.
     rigid_only: yalnızca 1. aşama (poz + f) — debug overlay için.
     shape: verilirse şekil bu β'da DONDURULUR ve yalnızca poz + f fit edilir (ayrılmış görünüm testi).
     lmk_mask: (105,) bool; yalnızca bu landmark'lar kayba girer (ör. burun hariç poz fit'i).
+    lmk_offset: (105, 3) metre landmark düzeltmesi; "env" → NOSE3D_LMK_CORRECTION (varsayılan paketteki json; "off" → kapalı), None → kapalı.
     """
+    if isinstance(lmk_offset, str):
+        lmk_offset = load_lmk_offset()
     known = [v for v in VIEW_YAW_DEG if v in dets]
     views = views or known + sorted(v for v in dets if v not in VIEW_YAW_DEG)
-    views = [v for v in views if dets.get(v) is not None]
-    prob = _Problem(flame, dets, views, lmk_mask)
+    views = [v for v in views if dets.get(v) is not None and (VIDEO_VIEW_WEIGHT > 0 or not v.startswith(VIDEO_PREFIX))]
+    prob = _Problem(flame, dets, views, lmk_mask, lmk_offset)
     if shape is not None:
         with torch.no_grad():
             prob.shape[0] = torch.as_tensor(shape, dtype=torch.float32, device=prob.shape.device)
@@ -306,6 +377,8 @@ def fit_detections(flame, dets: dict, debug_dir: Path | None = None, images: dic
         from app.landmarks import save_fit_overlay
 
         L0 = flame.landmarks(torch.as_tensor(res.vertices, dtype=torch.float32, device=flame.device)[None])[0].detach().cpu().numpy()
+        if lmk_offset is not None:
+            L0 = L0 + lmk_offset
         for i, v in enumerate(views):
             cam = res.cameras[v]
             save_fit_overlay(images[v], dets[v].points105, cam.project(L0), res.vertices, flame.faces, cam,

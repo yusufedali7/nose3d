@@ -8,20 +8,20 @@ description: Use when implementing or debugging the nose editing sliders — FLA
 Each tool = one slider that deforms one predefined nose region by real mm or degrees, with smooth falloff (no steps, tears or holes), symmetric where required, still anatomical at range ends. Worth 30 points (24 for the 6 basic tools).
 
 ## Tools
-| id | Turkish label | Reference view | Unit, range | Level |
+| id | Turkish label | Reference view | Unit, range (widened; tools/nose_range_sweep.py) | Level |
 |---|---|---|---|---|
-| dorsal_hump | Burun sırtı kemeri | profile | mm, −4 / +2 | basic |
-| tip_projection | Burun ucu çıkıklığı | profile, bottom | mm, ±4 | basic |
-| tip_rotation | Burun ucu kalkıklığı | profile | deg, ±15 | basic |
-| tip_width | Burun ucu genişliği | front, bottom | mm, −3 / +1 | basic |
-| alar_base_width | Kanat tabanı genişliği | front, bottom | mm, −4 / +2 | basic |
-| dorsal_width | Burun sırtı genişliği | front | mm, ±2 | basic |
-| radix | Burun kökü | profile | mm, ±3 | extra |
-| nose_length | Burun uzunluğu | profile | mm, ±5 | extra |
-| columella | Delikler arası köprü | profile, bottom | mm, ±3 | extra |
-| alar_flare | Kanat açıklığı | bottom, front | mm, ±2 | extra |
+| dorsal_hump | Burun sırtı kemeri | profile | mm, −5 / +4 | basic |
+| tip_projection | Burun ucu çıkıklığı | profile, bottom | mm, ±5 | basic |
+| tip_rotation | Burun ucu kalkıklığı | profile | deg, ±25 | basic |
+| tip_width | Burun ucu genişliği | front, bottom | mm, −3.5 / +2 | basic |
+| alar_base_width | Kanat tabanı genişliği | front, bottom | mm, −5 / +4 | basic |
+| dorsal_width | Burun sırtı genişliği | front | mm, ±1.5 | basic |
+| radix | Burun kökü | profile | mm, −4 / +3.5 | extra |
+| nose_length | Burun uzunluğu | profile | mm, ±6 | extra |
+| columella | Delikler arası köprü | profile, bottom | mm, −4 / +3.5 | extra |
+| alar_flare | Kanat açıklığı | bottom, front | mm, ±4 | extra |
 | deviation | Eğrilik düzeltme | front | %, 0–100 | extra |
-| supratip | Uç üstü çukurluğu | profile, 45° | mm, ±2 | extra |
+| supratip | Uç üstü çukurluğu | profile, 45° | mm, −4 / +2.5 | extra |
 
 ## Where regions come from
 - FLAME topology is fixed → define each region ONCE as vertex indices + a center + radius. Export as `nose_regions.json` from the backend (or a static file in the frontend).

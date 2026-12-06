@@ -27,7 +27,9 @@ import numpy as np
 
 DEFAULT_SKIN_RGB = np.array([190.0, 150.0, 130.0])
 NOSTRIL_NY = -0.3  # burun maskesinde bu değerden aşağı bakan normal → burun deliği bölgesi (yalnızca ön foto)
-NOSTRIL_RGB = np.array([55, 38, 34], dtype=np.uint8)  # ön fotoğrafın görmediği burun deliği texel'leri (sabit koyu)
+CAVITY_DEPTH_M = 0.003  # burun deliği çukuru: yumuşatılmış yüzeyin en az bu kadar (3 mm) içinde
+CAVITY_MAX_X_M = 0.012  # ... ve orta hattan en çok 12 mm uzakta (kanat-yanak oluğunu dışarıda bırakır)
+NOSTRIL_RGB = np.array([55, 38, 34], dtype=np.uint8)  # yedek: burun deliği texel'inin yakınında ön fotoğrafın gördüğü komşu yoksa
 
 
 @dataclass
@@ -104,6 +106,31 @@ def vertex_normals(vertices: np.ndarray, faces: np.ndarray) -> np.ndarray:
     return vn / np.maximum(np.linalg.norm(vn, axis=1, keepdims=True), 1e-12)
 
 
+def nostril_cavity_vertices(vertices: np.ndarray, faces: np.ndarray, nose) -> np.ndarray:
+    """Burun maskesinde, gerçek burun deliği çukurunu (açıklığın iç yüzeyi) oluşturan vertex'ler (bool, N).
+
+    Yüzey 30 adım komşu-ortalamasıyla yumuşatılır; vertex yumuşak yüzeyin normal yönünde en az CAVITY_DEPTH_M
+    İÇİNDE ve orta hatta CAVITY_MAX_X_M'den yakınsa çukurdur. Yalnızca geometriye bakar (FLAME topolojisi sabit,
+    ama fit'in gerçek şekli kullanılır): fotoğraftaki koyuluk bu bölgeye düşüyorsa gerçek deliktir.
+    """
+    import scipy.sparse as sp
+
+    n = len(vertices)
+    r = np.concatenate([faces[:, a] for a in (0, 1, 2, 1, 2, 0)])
+    c = np.concatenate([faces[:, a] for a in (1, 2, 0, 0, 1, 2)])
+    W = sp.csr_matrix((np.ones(len(r)), (r, c)), shape=(n, n))
+    W.data[:] = 1.0
+    W = sp.diags(1.0 / np.maximum(np.asarray(W.sum(1)).ravel(), 1.0)) @ W
+    smooth = vertices
+    for _ in range(30):
+        smooth = W @ smooth
+    depth = np.einsum("nj,nj->n", vertices - smooth, vertex_normals(vertices, faces))  # < 0: çukur
+    cav = np.zeros(n, dtype=bool)
+    nose = np.asarray(nose)
+    cav[nose] = (depth[nose] < -CAVITY_DEPTH_M) & (np.abs(vertices[nose, 0]) < CAVITY_MAX_X_M)
+    return cav
+
+
 def sample_bilinear(image: np.ndarray, xy: np.ndarray) -> np.ndarray:
     """HxWxC görüntüden (N,2) piksel koordinatlarında bilineer örnek (piksel merkezi = tam sayı)."""
     H, W = image.shape[:2]
@@ -139,9 +166,13 @@ def bake_texture(
     feather_sigma: float = 3.0,
     color_match: bool = True,
     reference_view: str = "front",
+    nostril_cavity: bool = True,
     eyes: list[np.ndarray] | None = None,
     nose: np.ndarray | None = None,
     timings: dict | None = None,
+    view_weights: dict[str, float] | None = None,
+    low_conf_weight: float = 0.5,
+    low_conf_sigma: float = 10.0,
 ):
     """Fotoğraflardan (size, size, 3) uint8 RGB doku üretir (v2: çok görünüm).
 
@@ -165,8 +196,15 @@ def bake_texture(
             verilirse göz küreleri yalnızca `reference_view` (ön) fotoğrafından renk alır.
         nose: burun maskesi vertex indeksleri; maskenin aşağı bakan yüzeyi (n_y < NOSTRIL_NY: burun
             delikleri, kolumella altı, kanat tabanı) yalnızca ön fotoğraftan renk alır; ön fotoğrafın
-            görmediği kısmı sabit koyu renk (NOSTRIL_RGB) olur, komşu renkler içeri sızmaz.
+            görmediği kısmı, bölgede ön fotoğrafın GÖRDÜĞÜ komşu texel'lerden doldurulur (yan foto rengi sızmaz;
+            sabit koyu leke yok). Yakında görülen komşu yoksa NOSTRIL_RGB.
         timings: verilirse adım adım ms yazılır.
+        low_conf_weight: toplam görünüm ağırlığı bunun altındaki texel'ler (hiçbir kameranın iyi görmediği
+            çene altı, boyun) UV'de yumuşatılmış harmanla karıştırılır: yan görünümler orada sert el değiştirip
+            dikiş bırakmasın. 0 = kapalı. Göz ve burun deliği texel'leri etkilenmez.
+        low_conf_sigma: bu yumuşatmanın UV'deki genişliği (texel).
+        view_weights: görünüm → ağırlık çarpanı (varsayılan 1; ör. video kareleri 0.5). Göz/burun deliği
+            texel'leri zaten yalnızca `reference_view`'dan renk alır.
     """
     clock = _Clock(timings)
     vertices = np.asarray(vertices, dtype=np.float64)
@@ -188,9 +226,15 @@ def bake_texture(
     for idx in eyes or []:
         front_only |= np.isin(faces, np.asarray(idx)).all(1)[fid]
     nostril = np.zeros(len(points), dtype=bool)
+    skin_n = np.zeros(len(points), dtype=bool)  # delik bölgesinde ama gerçek çukur DEĞİL → ten rengi
     if nose is not None:
         nostril = np.isin(faces, np.asarray(nose)).all(1)[fid] & (normals[:, 1] < NOSTRIL_NY)
         front_only |= nostril
+        if nostril_cavity:
+            cav = nostril_cavity_vertices(vertices, faces, nose)
+            cav_t = np.isin(faces, np.flatnonzero(cav)).all(1)[fid] & nostril
+            if cav_t.any():  # çukur bulunamazsa eski davranış (tüm burun deliği bölgesi fotoğraftan)
+                skin_n = nostril & ~cav_t
     clock("points")
 
     order = sorted((v for v in images if images[v] is not None and cameras.get(v) is not None), key=lambda v: v != reference_view)
@@ -214,6 +258,8 @@ def bake_texture(
             w[valid] = np.clip(ndv[valid], 0, 1) ** k * np.clip(edge / max(edge_frac * max(H, W), 1e-6), 0, 1)
             if view != reference_view:
                 w[front_only] = 0.0
+            w[skin_n] = 0.0
+            w *= (view_weights or {}).get(view, 1.0)
             col = np.zeros((len(points), 3), dtype=np.float32)
             col[valid] = sample_bilinear(img[..., :3], xy[valid])
             weights[view], colors[view] = w, col
@@ -243,8 +289,16 @@ def bake_texture(
     mask = np.zeros((S, S), dtype=bool)
     tex.reshape(-1, 3)[cov_idx[seen]] = acc[seen] / wsum[seen, None]
     mask.ravel()[cov_idx[seen]] = True
+    if low_conf_weight > 0:
+        _smooth_low_confidence(tex, wsum, seen & ~front_only, cov_idx, low_conf_weight, low_conf_sigma)
     out = fill_holes(tex, mask)
-    out.reshape(-1, 3)[cov_idx[nostril & ~seen]] = NOSTRIL_RGB
+    if (nostril & ~seen).any():
+        _fill_from_seen_neighbours(out, tex, cov_idx, nostril & seen & ~skin_n, nostril & ~seen & ~skin_n, NOSTRIL_RGB)
+    if skin_n.any():  # delik çevresi: fotoğraftaki koyuluk çukurun dışına taşmasın → komşu ten rengi
+        nose_faces = np.isin(faces, np.asarray(nose)).all(1)[fid]
+        skin_src = nose_faces & ~nostril & seen
+        fb = tex.reshape(-1, 3)[cov_idx[skin_src]].mean(0) if skin_src.any() else out.reshape(-1, 3)[cov_idx[skin_n]].mean(0)
+        _fill_from_seen_neighbours(out, tex, cov_idx, skin_src, skin_n, fb, sigma=8.0)
     clock("blend_fill")
 
     return (out, mask) if return_mask else out
@@ -259,6 +313,44 @@ class _Clock:
             now = time.perf_counter()
             self.sink[name] = round((now - self.t) * 1000)
             self.t = now
+
+
+def _fill_from_seen_neighbours(out, tex, cov_idx, source, target, fallback, sigma: float = 6.0) -> None:
+    """target texel'lerini, source texel'lerinin UV'de bulanık uzatılmış renginden doldurur (yerinde).
+
+    Burun deliği bölgesinde ön fotoğrafın görmediği texel'ler eskiden sabit koyu renkle boyanıyordu; kanat
+    yanlarında bu, ±45°'den keskin koyu leke olarak görünüyordu. Komşu ön-foto rengi delik kenarında koyu,
+    yanlarda ten rengidir. Yakında source yoksa (den küçük) fallback renge karışır.
+    """
+    S = out.shape[0]
+    m = np.zeros(S * S, dtype=np.float32)
+    m[cov_idx[source]] = 1.0
+    num = cv2.GaussianBlur((tex.reshape(-1, 3) * m[:, None]).reshape(S, S, 3).astype(np.float32), (0, 0), sigma).reshape(-1, 3)
+    den = cv2.GaussianBlur(m.reshape(S, S), (0, 0), sigma).ravel()
+    sel = cov_idx[target]
+    near = den[sel]
+    col = num[sel] / np.maximum(near, 1e-6)[:, None]
+    alpha = np.clip(near / 0.05, 0.0, 1.0)[:, None]
+    out.reshape(-1, 3)[sel] = np.clip(np.rint(alpha * col + (1 - alpha) * fallback), 0, 255).astype(np.uint8)
+
+
+def _smooth_low_confidence(tex, wsum, eligible, cov_idx, threshold, sigma) -> None:
+    """Düşük güvenli texel'lerde rengi UV'de yumuşatılmış harmanla karıştırır (yerinde).
+
+    Kameraların yalnızca sıyırarak gördüğü bölgelerde normalleştirilmiş harmanlama, iki yan görünüm arasında
+    bir texel içinde %100 → %0 el değiştirir (n·v = 0 kesimi) ve renk farkı dikiş olarak görünür.
+    alpha = toplam ağırlık / eşik: iyi görülen texel'ler (alpha = 1) değişmez.
+    """
+    S = tex.shape[0]
+    flat = tex.reshape(-1, 3)
+    m = np.zeros(S * S, dtype=np.float32)
+    m[cov_idx[eligible]] = 1.0
+    num = cv2.GaussianBlur((flat * m[:, None]).reshape(S, S, 3).astype(np.float32), (0, 0), sigma).reshape(-1, 3)
+    den = cv2.GaussianBlur(m.reshape(S, S), (0, 0), sigma).ravel()
+    sel = cov_idx[eligible]
+    alpha = np.clip(wsum[eligible] / threshold, 0.0, 1.0)[:, None]
+    smooth = num[sel] / np.maximum(den[sel], 1e-6)[:, None]
+    flat[sel] = alpha * flat[sel] + (1.0 - alpha) * smooth
 
 
 def _zbuffer_visible(xy_all, depth_all, depth_q, xy_q, ndv_q, focal, H, W, res, tol) -> np.ndarray:

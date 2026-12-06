@@ -76,3 +76,67 @@ def test_fit_multiview_contract(synth):
     assert res.vertices.shape == (5023, 3) and max(res.px_error.values()) < 10
     assert res.eye_centers.shape == (2, 3)
     assert 0.05 < np.linalg.norm(res.eye_centers[0] - res.eye_centers[1]) < 0.08
+
+
+def test_fit_presets(synth):
+    """NOSE3D_FIT_PRESET: ava256 (varsayılan) 100 bileşende kalır; legacy eski değerlere döner ve 300 bileşene çıkar."""
+    import app.fit as fm
+
+    fl, dets = synth
+    assert fm.FIT_PRESET == "ava256"
+    assert (fm.SHAPE_PRIOR, fm.SHAPE_COMPONENTS, fm.W_NOSE, fm.W_EYE_MOUTH) == (1e-5, 100, 8.0, 1.0)
+    r = fm.fit_detections(fl, dets)
+    assert r.steps_ms["shape300"] == 0 and np.all(r.shape[100:] == 0)
+    try:
+        fm.set_preset("legacy")
+        assert (fm.SHAPE_PRIOR, fm.SHAPE_COMPONENTS, fm.W_NOSE, fm.W_EYE_MOUTH) == (1e-4, 300, 3.0, 2.0)
+        assert fm.fit_detections(fl, dets).steps_ms["shape300"] > 0
+    finally:
+        fm.set_preset("ava256")
+    with pytest.raises(ValueError):
+        fm.set_preset("yok")
+
+
+def test_video_views_share_focal_and_leave_photo_fit_alone(synth, monkeypatch):
+    """video_<i> görünümleri kendi ortak odaklarını alır; video yokken VIDEO_VIEW_WEIGHT sonucu değiştirmez."""
+    import app.fit as fm
+
+    fl, dets = synth
+    monkeypatch.setattr(fm, "VIDEO_VIEW_WEIGHT", 0.0)
+    a = fm.fit_detections(fl, dets)
+    monkeypatch.setattr(fm, "VIDEO_VIEW_WEIGHT", 0.5)
+    b = fm.fit_detections(fl, dets)
+    assert np.array_equal(a.vertices, b.vertices)
+    c = fm.fit_detections(fl, {**dets, "video_0": dets["front"], "video_1": dets["right45"]})
+    assert c.cameras["video_0"].focal == c.cameras["video_1"].focal
+    assert c.cameras["video_0"].focal != c.cameras["front"].focal
+    monkeypatch.setattr(fm, "VIDEO_VIEW_WEIGHT", 0.0)
+    assert "video_0" not in fm.fit_detections(fl, {**dets, "video_0": dets["front"]}).cameras
+
+def test_lmk_correction_default_on_loads_bundled_offsets(monkeypatch):
+    """Varsayılan: paketteki lmk_correction.json (Ava256 ortalaması, 40 landmark) yüklenir."""
+    import app.fit as fm
+
+    off = fm.load_lmk_offset(fm.LMK_CORRECTION_DEFAULT)
+    assert off.shape == (105, 3)
+    assert int((np.abs(off).sum(1) > 0).sum()) == 40
+    assert np.abs(off).max() < 0.006  # metre; en büyük düzeltme < 6 mm
+    monkeypatch.setattr(fm, "LMK_CORRECTION_PATH", str(fm.LMK_CORRECTION_DEFAULT))
+    assert np.array_equal(fm.load_lmk_offset(), off)
+    for v in ("off", "OFF", "0", "none"):
+        assert fm.load_lmk_offset(v) is None
+
+
+def test_lmk_correction_off_is_identical_to_uncorrected_fit(synth, monkeypatch):
+    """NOSE3D_LMK_CORRECTION=off → eski fit ile birebir aynı; açıkken farklı ama makul."""
+    import app.fit as fm
+
+    fl, dets = synth
+    base = fm.fit_detections(fl, dets, lmk_offset=None)
+    monkeypatch.setattr(fm, "LMK_CORRECTION_PATH", "off")
+    off = fm.fit_detections(fl, dets)  # "env" → off
+    assert np.array_equal(off.vertices, base.vertices)
+    monkeypatch.setattr(fm, "LMK_CORRECTION_PATH", str(fm.LMK_CORRECTION_DEFAULT))
+    on = fm.fit_detections(fl, dets)
+    d = np.linalg.norm(on.vertices - base.vertices, axis=1)
+    assert 0 < d.max() < 0.02
